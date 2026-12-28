@@ -28,6 +28,7 @@ class ShadowveilView(context: Context) : View(context) {
         private const val CREDITS = 5
         private const val DEAD = 6
         private const val WON = 7
+        private const val LEVEL_SELECT = 8
         private const val LEFT = 1
         private const val RIGHT = 2
         private const val JUMP = 3
@@ -38,6 +39,9 @@ class ShadowveilView(context: Context) : View(context) {
     private val smooth = Paint(Paint.ANTI_ALIAS_FLAG)
     private val random = Random(79)
     private var state = MENU
+    private var currentLevel = 0
+    private var unlockedLevel = 0
+    private val levelNames = listOf("SHATTERED HOLLOW", "WRAITHWOOD", "ELDERGROVE", "THE FORGOTTEN SHRINE")
     private var previousFrame = 0L
     private var elapsed = 0f
     private var camera = 0f
@@ -114,6 +118,7 @@ class ShadowveilView(context: Context) : View(context) {
         }
         when (state) {
             MENU -> drawMainMenu(canvas)
+            LEVEL_SELECT -> drawLevelSelect(canvas)
             HOW_TO -> drawInfoPanel(canvas, "HOW TO PLAY", listOf("MOVE  -  LEFT / RIGHT", "JUMP  -  CLEAR GAPS AND SPIKES", "STRIKE  -  FACE AN ENEMY AND ATTACK", "COLLECT LOST SOULS TO SCORE", "REACH THE GATE AT THE END"), "BACK")
             SETTINGS -> drawSettings(canvas)
             CREDITS -> drawInfoPanel(canvas, "THE MAKING OF SHADOWVEIL", listOf("A DARK-FANTASY SIDE-SCROLLER", "BUILT WITH KOTLIN AND ANDROID CANVAS", "NO GAME ENGINE REQUIRED", "ART AND CODE: JIXSAW"), "BACK")
@@ -161,6 +166,7 @@ class ShadowveilView(context: Context) : View(context) {
     }
 
     private fun drawBackdrop(canvas: Canvas) {
+        if (currentLevel != 0) { drawRegionBackdrop(canvas); return }
         rect(canvas, 0f, 0f, W, H, rgb(8, 10, 20))
         // Distant moon and its restrained halo.
         for (r in 5 downTo 1) circle(canvas, 765f, 118f, 57f + r * 13f, Color.argb(7, 151, 161, 193))
@@ -186,6 +192,56 @@ class ShadowveilView(context: Context) : View(context) {
         for (i in 0..3) {
             val x = ((i * 290f - camera * 0.17f) % 1250f)
             roundRect(canvas, if (x < -260f) x + 1250f else x, 330f + i * 21f, 280f, 7f, 4f, Color.argb(18, 144, 147, 168))
+        }
+    }
+
+
+    private fun drawRegionBackdrop(canvas: Canvas) {
+        val base = when (currentLevel) { 1 -> rgb(7, 17, 22); 2 -> rgb(15, 9, 29); else -> rgb(12, 8, 25) }
+        rect(canvas, 0f, 0f, W, H, base)
+        val moon = when (currentLevel) { 1 -> rgb(135, 171, 163); 2 -> rgb(232, 190, 102); else -> rgb(190, 153, 213) }
+        for (r in 4 downTo 1) circle(canvas, 760f, 118f, 58f + r * 16f, Color.argb(8, 190, 139, 210))
+        circle(canvas, 760f, 118f, 57f, moon)
+        circle(canvas, 781f, 103f, 52f, base)
+        stars.forEach { star ->
+            val x = (star.first - camera * 0.07f) % 1500f
+            rect(canvas, if (x < 0f) x + 1500f else x, star.second, 2f, 2f, rgb(145, 143, 174))
+        }
+        for (layer in 0..2) {
+            val shift = (camera * (0.10f + layer * 0.10f)) % 360f
+            for (i in -1..4) {
+                val x = i * 360f - shift
+                if (currentLevel == 3) {
+                    val col = if (layer == 0) rgb(24,16,39) else if (layer == 1) rgb(31,20,48) else rgb(42,27,57)
+                    polygon(canvas, floatArrayOf(x,430f,x+35f,205f+layer*28f,x+75f,430f,x+105f,250f,x+160f,430f), col)
+                    for (tier in 0..2) {
+                        val yy = 250f + tier * 48f + layer * 12f
+                        polygon(canvas, floatArrayOf(x+125f,yy,x+205f,yy-25f,x+285f,yy,x+270f,yy+8f,x+140f,yy+8f), col)
+                    }
+                } else {
+                    val col = if (currentLevel == 1) {
+                        if (layer == 0) rgb(12,31,34) else if (layer == 1) rgb(17,43,43) else rgb(25,55,51)
+                    } else {
+                        if (layer == 0) rgb(30,17,51) else if (layer == 1) rgb(47,23,66) else rgb(62,31,76)
+                    }
+                    val treeH = 155f + (i % 3) * 38f + layer * 25f
+                    rect(canvas, x+100f, 430f-treeH*0.45f, 18f, treeH*0.45f, col)
+                    polygon(canvas, floatArrayOf(x+109f,430f-treeH,x+28f,430f-treeH*0.30f,x+188f,430f-treeH*0.30f), col)
+                    polygon(canvas, floatArrayOf(x+109f,430f-treeH*0.78f,x+5f,430f-treeH*0.10f,x+215f,430f-treeH*0.10f), col)
+                    if (currentLevel == 2 && layer == 2) {
+                        circle(canvas,x+65f,300f,22f,rgb(104,42,99))
+                        circle(canvas,x+153f,326f,27f,rgb(119,47,105))
+                    }
+                }
+            }
+        }
+        for (i in 0..12) {
+            val x = (i * 91f - camera * 0.42f) % 1100f
+            val sx = if (x < 0f) x + 1100f else x
+            if (currentLevel == 3) {
+                rect(canvas,sx,350f+(i%3)*19f,8f,18f,rgb(91,54,103))
+                rect(canvas,sx+2f,354f+(i%3)*19f,4f,9f,rgb(218,150,105))
+            } else circle(canvas,sx,300f+(i%5)*23f,2.5f,if(currentLevel==1) rgb(120,225,190) else rgb(238,151,210))
         }
     }
 
@@ -219,6 +275,11 @@ class ShadowveilView(context: Context) : View(context) {
     private fun drawLevel(canvas: Canvas) {
         canvas.save()
         canvas.translate(-camera, 0f)
+        when (currentLevel) {
+            1 -> for (i in 0..10) { val x=i*330f+80f; rect(canvas,x,300f,15f,130f,rgb(23,42,42)); circle(canvas,x+6f,292f,44f,rgb(18,48,45)); circle(canvas,x-19f,319f,31f,rgb(20,56,49)); circle(canvas,x+29f,324f,35f,rgb(17,45,44)) }
+            2 -> for (i in 0..15) { val x=i*230f+45f; circle(canvas,x,405f,23f,rgb(73,34,78)); circle(canvas,x+19f,394f,17f,rgb(105,42,91)); rect(canvas,x+4f,400f,3f,30f,rgb(62,43,73)) }
+            3 -> for (i in 0..11) { val x=i*300f+50f; rect(canvas,x,350f,12f,80f,rgb(47,31,62)); rect(canvas,x-8f,346f,28f,6f,rgb(83,54,91)); rect(canvas,x-4f,368f,20f,3f,rgb(108,69,107)) }
+        }
         // Far broken walls and tombstones.
         for (i in 0..17) {
             val x = i * 215f + 45f
@@ -227,9 +288,11 @@ class ShadowveilView(context: Context) : View(context) {
             rect(canvas, x + 4f, 394f, 2f, 13f, rgb(82, 66, 80))
         }
         // Ground with layered stonework.
-        rect(canvas, 0f, FLOOR, WORLD, H - FLOOR, rgb(24, 24, 34))
-        rect(canvas, 0f, FLOOR, WORLD, 7f, rgb(77, 62, 75))
-        rect(canvas, 0f, FLOOR + 7f, WORLD, 4f, rgb(43, 39, 52))
+        val ground = when (currentLevel) { 1 -> rgb(20,34,34); 2 -> rgb(35,24,43); 3 -> rgb(31,23,39); else -> rgb(24,24,34) }
+        val edge = when (currentLevel) { 1 -> rgb(67,91,76); 2 -> rgb(113,67,111); 3 -> rgb(100,72,112); else -> rgb(77,62,75) }
+        rect(canvas, 0f, FLOOR, WORLD, H - FLOOR, ground)
+        rect(canvas, 0f, FLOOR, WORLD, 7f, edge)
+        rect(canvas, 0f, FLOOR + 7f, WORLD, 4f, rgb(43,39,52))
         for (i in 0..95) {
             val x = i * 39f
             rect(canvas, x, 451f + (i % 3) * 22f, 25f, 3f, rgb(43 + i % 8, 40, 51))
@@ -293,7 +356,8 @@ class ShadowveilView(context: Context) : View(context) {
     private fun drawWraith(canvas: Canvas, enemy: Enemy) {
         val x = enemy.x
         val bob = kotlin.math.sin(elapsed * 3.2f + enemy.home) * 4f
-        val eye = if (enemy.hitFlash > 0f) rgb(255, 235, 225) else rgb(244, 81, 111)
+        val eye = if (enemy.hitFlash > 0f) rgb(255,235,225) else when(currentLevel) { 1 -> rgb(91,235,194); 2 -> rgb(236,146,255); 3 -> rgb(255,183,117); else -> rgb(244,81,111) }
+        c(Color.argb(75,0,0,0)); canvas.drawOval(RectF(x-20f,405f+bob,x+20f,411f+bob),paint)
         // Wispy aura.
         for (i in 3 downTo 1) circle(canvas, x, 377f + bob, 19f + i * 7f, Color.argb(7, 126, 54, 91))
         // Ragged spectral mantle.
@@ -309,11 +373,14 @@ class ShadowveilView(context: Context) : View(context) {
         // Horns.
         polygon(canvas, floatArrayOf(x - 12f, 350f + bob, x - 23f, 332f + bob, x - 17f, 355f + bob), rgb(88, 67, 81))
         polygon(canvas, floatArrayOf(x + 11f, 350f + bob, x + 23f, 331f + bob, x + 18f, 356f + bob), rgb(88, 67, 81))
+        polygon(canvas,floatArrayOf(x-9f,355f+bob,x-3f,351f+bob,x+10f,354f+bob,x+7f,359f+bob),rgb(48,36,52))
         // Eyes, nose and teeth.
         rect(canvas, x - 9f, 356f + bob, 6f, 3f, eye)
         rect(canvas, x + 4f, 356f + bob, 6f, 3f, eye)
         polygon(canvas, floatArrayOf(x - 2f, 361f + bob, x + 2f, 361f + bob, x, 366f + bob), rgb(12, 11, 22))
         line(canvas, x - 5f, 370f + bob, x + 5f, 370f + bob, rgb(186, 139, 151), 1f)
+        line(canvas,x-8f,380f+bob,x+7f,380f+bob,rgb(104,76,100),2f)
+        line(canvas,x-7f,386f+bob,x+6f,386f+bob,rgb(91,66,91),2f)
         // Long spectral claws.
         line(canvas, x - 16f, 374f + bob, x - 27f, 387f + bob, rgb(119, 91, 113), 3f)
         line(canvas, x + 16f, 374f + bob, x + 27f, 387f + bob, rgb(119, 91, 113), 3f)
@@ -330,6 +397,7 @@ class ShadowveilView(context: Context) : View(context) {
             val x = playerX
             val y = playerY
             val cape = if (moveLeft || moveRight) kotlin.math.sin(elapsed * 12f) * 4f else 0f
+            c(Color.argb(90,0,0,0)); canvas.drawOval(RectF(x-18f,y-5f,x+18f,y+2f),paint)
             // Trailing cloak.
             polygon(canvas, floatArrayOf(x - facing * 8f, y - 42f, x - facing * 24f, y - 31f + cape, x - facing * 28f, y - 7f, x - facing * 11f, y - 15f), rgb(69, 36, 57))
             // Boots and greaves.
@@ -341,9 +409,16 @@ class ShadowveilView(context: Context) : View(context) {
             polygon(canvas, floatArrayOf(x - 12f, y - 43f, x + 12f, y - 43f, x + 15f, y - 17f, x + 8f, y - 12f, x - 9f, y - 12f, x - 15f, y - 18f), rgb(64, 76, 91))
             rect(canvas, x - 9f, y - 37f, 18f, 5f, rgb(105, 116, 127))
             rect(canvas, x - 3f, y - 31f, 6f, 14f, rgb(40, 47, 63))
+            line(canvas,x-8f,y-34f,x-8f,y-19f,rgb(139,149,158),2f)
+            line(canvas,x+8f,y-34f,x+8f,y-19f,rgb(28,34,48),2f)
+            polygon(canvas,floatArrayOf(x-10f,y-38f,x,y-34f,x+10f,y-38f,x+7f,y-31f,x-7f,y-31f),rgb(84,92,109))
             // Shoulder plates.
             rect(canvas, x - 17f, y - 42f, 9f, 9f, rgb(100, 107, 119))
             rect(canvas, x + 8f, y - 42f, 9f, 9f, rgb(100, 107, 119))
+            line(canvas,x-16f,y-42f,x-9f,y-42f,rgb(174,169,170),2f)
+            line(canvas,x+9f,y-42f,x+16f,y-42f,rgb(174,169,170),2f)
+            rect(canvas,x-14f,y-27f,5f,8f,rgb(87,96,111))
+            rect(canvas,x+9f,y-27f,5f,8f,rgb(87,96,111))
             // Hood and face shadow.
             polygon(canvas, floatArrayOf(x - 14f, y - 48f, x - 8f, y - 61f, x + 7f, y - 62f, x + 15f, y - 49f, x + 12f, y - 36f, x - 12f, y - 36f), rgb(42, 37, 53))
             rect(canvas, x - 8f, y - 49f, 16f, 10f, rgb(19, 21, 32))
@@ -369,7 +444,7 @@ class ShadowveilView(context: Context) : View(context) {
 
     private fun drawHud(canvas: Canvas) {
         roundRect(canvas, 20f, 18f, 235f, 58f, 8f, Color.argb(185, 12, 13, 25))
-        label(canvas, "SHATTERED HOLLOW", 36f, 42f, 15f, rgb(211, 194, 200))
+        label(canvas, levelNames[currentLevel], 36f, 42f, 15f, rgb(211, 194, 200))
         label(canvas, "SOULS  " + souls, 36f, 62f, 12f, rgb(225, 185, 122), bold = false)
         for (i in 0 until 5) {
             val col = if (i < health) rgb(207, 76, 105) else rgb(61, 53, 67)
@@ -405,11 +480,30 @@ class ShadowveilView(context: Context) : View(context) {
         line(canvas, 332f, 207f, 628f, 207f, rgb(126, 88, 111), 2f)
         label(canvas, "THE SHATTERED HOLLOW", 480f, 236f, 16f, rgb(196, 154, 166), Paint.Align.CENTER)
         menuButton(canvas, 365f, 278f, 230f, 48f, "NEW JOURNEY")
-        menuButton(canvas, 365f, 337f, 230f, 42f, "HOW TO PLAY")
-        menuButton(canvas, 365f, 390f, 108f, 40f, "SETTINGS")
-        menuButton(canvas, 487f, 390f, 108f, 40f, "CREDITS")
-        label(canvas, "TOUCH TO BEGIN YOUR DESCENT", 480f, 478f, 12f, rgb(120, 111, 133), Paint.Align.CENTER, false)
+        menuButton(canvas, 365f, 337f, 230f, 42f, "LEVEL SELECT")
+        menuButton(canvas, 365f, 390f, 108f, 40f, "HOW TO PLAY")
+        menuButton(canvas, 487f, 390f, 108f, 40f, "SETTINGS")
+        menuButton(canvas, 365f, 438f, 230f, 36f, "CREDITS")
+        label(canvas, "FOUR REGIONS. ONE WORLD LEFT TO SAVE.", 480f, 478f, 12f, rgb(120, 111, 133), Paint.Align.CENTER, false)
         label(canvas, "v0.2  -  ANDROID", 480f, 510f, 10f, rgb(82, 81, 101), Paint.Align.CENTER, false)
+    }
+
+
+    private fun drawLevelSelect(canvas: Canvas) {
+        rect(canvas,0f,0f,W,H,Color.argb(210,4,5,13))
+        roundRect(canvas,170f,58f,620f,424f,12f,rgb(18,17,30),true,2f)
+        label(canvas,"CHOOSE YOUR DESCENT",480f,108f,29f,rgb(222,204,211),Paint.Align.CENTER)
+        line(canvas,275f,128f,685f,128f,rgb(111,74,96),2f)
+        val subtitles=listOf("Ruined kingdom beneath a blood moon","The forest remembers every trespass","Where old magic blooms in the dark","A forgotten shrine beyond the veil")
+        for(i in 0..3) {
+            val y=153f+i*67f
+            val open=i<=unlockedLevel
+            roundRect(canvas,235f,y,490f,54f,7f,if(open) rgb(39,31,49) else rgb(24,23,34),true,1.5f)
+            label(canvas,if(open) "0${i+1}  ${levelNames[i]}" else "0${i+1}  LOCKED",260f,y+23f,15f,if(open) rgb(225,207,214) else rgb(101,94,111))
+            label(canvas,subtitles[i],260f,y+42f,10f,rgb(145,130,151),bold=false)
+            if(open) label(canvas,"ENTER",682f,y+32f,11f,rgb(213,174,130),Paint.Align.RIGHT)
+        }
+        menuButton(canvas,390f,432f,180f,35f,"BACK")
     }
 
     private fun panel(canvas: Canvas, title: String, subtitle: String, action: String, secondary: String? = null) {
@@ -428,8 +522,8 @@ class ShadowveilView(context: Context) : View(context) {
     }
 
     private fun drawEndPanel(canvas: Canvas, title: String, subtitle: String, action: String) {
-        panel(canvas, title, subtitle, action, "MAIN MENU")
-        label(canvas, "SOULS COLLECTED  " + souls, 480f, 389f, 12f, rgb(207, 173, 126), Paint.Align.CENTER, false)
+        panel(canvas, title, subtitle, if (state == WON && currentLevel < levelNames.lastIndex) "NEXT LEVEL" else action, "MAIN MENU")
+        label(canvas, if (state == WON) "LEVEL ${currentLevel+1} CLEARED  -  SOULS  $souls" else "SOULS COLLECTED  " + souls, 480f, 389f, 12f, rgb(207, 173, 126), Paint.Align.CENTER, false)
     }
 
     private fun drawInfoPanel(canvas: Canvas, title: String, lines: List<String>, action: String) {
@@ -560,7 +654,7 @@ class ShadowveilView(context: Context) : View(context) {
             souls += 1
         }
         camera = (playerX - 330f).coerceIn(0f, WORLD - W)
-        if (playerX >= 3470f) state = WON
+        if (playerX >= 3470f) { unlockedLevel = max(unlockedLevel, currentLevel); state = WON }
     }
 
     private fun retryFromCheckpoint() {
@@ -605,9 +699,16 @@ class ShadowveilView(context: Context) : View(context) {
         when (state) {
             MENU -> when {
                 y in 265f..330f && x in 340f..620f -> startGame()
-                y in 330f..383f && x in 340f..620f -> state = HOW_TO
-                y in 385f..435f && x in 350f..480f -> state = SETTINGS
-                y in 385f..435f && x in 480f..610f -> state = CREDITS
+                y in 330f..383f && x in 340f..620f -> state = LEVEL_SELECT
+                y in 385f..435f && x in 350f..480f -> state = HOW_TO
+                y in 385f..435f && x in 480f..610f -> state = SETTINGS
+                y in 435f..485f && x in 340f..620f -> state = CREDITS
+            }
+            LEVEL_SELECT -> {
+                if (y > 425f) state = MENU else if (x in 220f..740f) {
+                    val selected = ((y - 153f) / 67f).toInt().coerceIn(0, 3)
+                    if (selected <= unlockedLevel) { currentLevel = selected; startGame() }
+                }
             }
             HOW_TO, CREDITS -> if (y > 385f) state = MENU
             SETTINGS -> when {
@@ -619,9 +720,13 @@ class ShadowveilView(context: Context) : View(context) {
                 y in 310f..370f -> startGame()
                 else -> state = PLAYING
             }
-            DEAD, WON -> when {
+            DEAD -> when {
                 y in 245f..310f -> retryFromCheckpoint()
                 y in 310f..370f -> { resetWorld(); state = MENU }
+            }
+            WON -> when {
+                y in 245f..310f -> { if (currentLevel < levelNames.lastIndex) { currentLevel += 1; startGame() } else { currentLevel = 0; resetWorld(); state = MENU } }
+                y in 310f..370f -> { currentLevel = 0; resetWorld(); state = MENU }
             }
         }
     }
