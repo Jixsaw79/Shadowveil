@@ -346,13 +346,13 @@ class ShadowveilView(context: Context) : View(context) {
             c(Color.argb(12, 172, 111, 220))
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 7f
-            canvas.drawOval(RectF(3440f - r * 5f, 276f - r * 5f, 3535f + r * 5f, 433f + r * 5f), paint)
+            canvas.drawOval(RectF(5900f - r * 5f, 276f - r * 5f, 5995f + r * 5f, 433f + r * 5f), paint)
             paint.style = Paint.Style.FILL
         }
-        c(rgb(64, 42, 91)); canvas.drawOval(RectF(3440f, 276f, 3535f, 433f), paint)
-        c(rgb(18, 16, 31)); canvas.drawOval(RectF(3452f, 287f, 3523f, 422f), paint)
-        line(canvas, 3458f, 407f, 3518f, 301f, rgb(139, 96, 182), 3f)
-        line(canvas, 3517f, 407f, 3460f, 302f, rgb(139, 96, 182), 2f)
+        c(rgb(64, 42, 91)); canvas.drawOval(RectF(5900f, 276f, 5995f, 433f), paint)
+        c(rgb(18, 16, 31)); canvas.drawOval(RectF(5912f, 287f, 5983f, 422f), paint)
+        line(canvas, 5918f, 407f, 5978f, 301f, rgb(139, 96, 182), 3f)
+        line(canvas, 5977f, 407f, 5920f, 302f, rgb(139, 96, 182), 2f)
         // Enemy patrols.
         enemies.filter { it.alive }.forEach { if (it.boss) drawWraith(canvas, it) else drawHumanEnemy(canvas, it) }
         canvas.restore()
