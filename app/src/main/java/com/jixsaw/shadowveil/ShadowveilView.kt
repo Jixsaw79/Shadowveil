@@ -354,7 +354,7 @@ class ShadowveilView(context: Context) : View(context) {
         line(canvas, 3458f, 407f, 3518f, 301f, rgb(139, 96, 182), 3f)
         line(canvas, 3517f, 407f, 3460f, 302f, rgb(139, 96, 182), 2f)
         // Enemy patrols.
-        enemies.filter { it.alive }.forEach { drawWraith(canvas, it) }
+        enemies.filter { it.alive }.forEach { if (it.boss) drawWraith(canvas, it) else drawHumanEnemy(canvas, it) }
         canvas.restore()
     }
 
@@ -666,6 +666,12 @@ class ShadowveilView(context: Context) : View(context) {
             enemy.hitFlash = max(0f, enemy.hitFlash - dt)
             enemy.attackFlash = max(0f, enemy.attackFlash - dt)
             val distance = abs(enemy.x - playerX)
+            enemy.cooldown = max(0f, enemy.cooldown - dt)
+            if (enemy.kind == 1 && distance < 430f && distance > 150f && enemy.cooldown <= 0f) {
+                projectiles.add(Projectile(enemy.x, 350f, if (playerX < enemy.x) -245f else 245f, 0f))
+                enemy.cooldown = 1.65f
+            }
+            if (enemy.kind == 2 && distance < 280f && enemy.cooldown <= 0f) { enemy.attackFlash = 0.58f; enemy.cooldown = 1.35f }
             if (distance < 310f) {
                 enemy.direction = if (playerX < enemy.x) -1 else 1
                 if (distance < 145f && enemy.attackFlash <= 0f) enemy.attackFlash = 0.72f
@@ -677,8 +683,14 @@ class ShadowveilView(context: Context) : View(context) {
                 enemy.x += enemy.direction * 22f * dt
                 if (enemy.x < enemy.home - 105f || enemy.x > enemy.home + 105f) enemy.direction *= -1
             }
-            if (distance < 66f && abs(playerY - FLOOR) < 75f && hurtTimer <= 0f && enemy.attackFlash < 0.20f) damagePlayer(1)
+            if (distance < (if (enemy.boss) 112f else 58f) && abs(playerY - FLOOR) < 85f && hurtTimer <= 0f && enemy.attackFlash < 0.20f) damagePlayer(if (enemy.boss) 2 else 1)
         }
+        projectiles.forEach { shot ->
+            shot.x += shot.vx * dt; shot.y += shot.vy * dt
+            if (abs(shot.x-playerX)<27f && abs(shot.y-(playerY-42f))<38f && hurtTimer<=0f) { damagePlayer(1); shot.alive=false }
+            if (shot.x < camera-80f || shot.x > camera+W+80f) shot.alive=false
+        }
+        projectiles.removeAll { !it.alive }
         pickups.filter { !it.taken && abs(playerX - it.x) < 24f && abs(playerY - FLOOR) < 100f }.forEach {
             it.taken = true
             souls += 1
