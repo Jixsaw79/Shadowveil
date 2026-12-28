@@ -358,6 +358,33 @@ class ShadowveilView(context: Context) : View(context) {
         canvas.restore()
     }
 
+    private fun drawHumanEnemy(canvas: Canvas, e: Enemy) {
+        val x=e.x
+        val stride=kotlin.math.sin(elapsed*9f+e.home)*7f
+        val dir=if(e.direction==0) -1 else e.direction
+        val body=when(e.kind){0->rgb(65,42,58);1->rgb(39,57,68);2->rgb(77,37,48);else->rgb(74,68,58)}
+        val trim=when(e.kind){0->rgb(153,72,91);1->rgb(80,173,190);2->rgb(205,68,103);else->rgb(190,155,93)}
+        canvas.save(); canvas.translate(x,0f); canvas.scale(dir.toFloat(),1f)
+        c(Color.argb(110,0,0,0)); canvas.drawOval(RectF(-23f,408f,25f,416f),paint)
+        line(canvas,-8f,378f,-12f+stride,404f,body,11f); line(canvas,-12f+stride,404f,-22f+stride,407f,rgb(27,24,34),8f)
+        line(canvas,9f,378f,14f-stride,402f,body,11f); line(canvas,14f-stride,402f,24f-stride,407f,rgb(27,24,34),8f)
+        polygon(canvas,floatArrayOf(-17f,337f,12f,331f,23f,350f,17f,384f,-15f,384f,-23f,353f),body)
+        polygon(canvas,floatArrayOf(-13f,341f,9f,338f,16f,357f,8f,376f,-11f,376f,-18f,354f),trim)
+        line(canvas,-8f,344f,0f,369f,rgb(31,28,39),3f); line(canvas,7f,344f,0f,369f,rgb(31,28,39),3f)
+        rect(canvas,-16f,378f,31f,5f,rgb(27,24,33)); circle(canvas,1f,380f,3f,trim)
+        circle(canvas,-19f,345f,10f,trim); line(canvas,17f,347f,25f+stride*0.25f,371f,body,9f)
+        if(e.kind==1){ line(canvas,24f,366f,36f,378f,rgb(37,44,55),6f); line(canvas,36f,378f,47f,370f,trim,3f); line(canvas,28f,357f,44f,357f,trim,3f) }
+        else if(e.kind==2){ line(canvas,23f,360f,39f,374f,body,7f); polygon(canvas,floatArrayOf(36f,373f,55f,366f,48f,380f,34f,381f),trim) }
+        else { line(canvas,24f,361f,39f,378f,body,8f); line(canvas,38f,378f,55f,378f,trim,3f) }
+        polygon(canvas,floatArrayOf(-17f,334f,-12f,309f,2f,302f,19f,315f,17f,337f,0f,345f),if(e.kind==2) rgb(39,25,38) else rgb(49,45,57))
+        polygon(canvas,floatArrayOf(-9f,318f,4f,312f,14f,320f,10f,331f,-6f,332f),rgb(17,17,25))
+        rect(canvas,3f,320f,8f,3f,if(e.hitFlash>0f) Color.WHITE else trim)
+        if(e.kind==3){ polygon(canvas,floatArrayOf(-18f,340f,-28f,319f,-20f,315f,-7f,340f),trim); polygon(canvas,floatArrayOf(13f,340f,24f,318f,31f,322f,19f,344f),trim) }
+        if(e.hitFlash>0f) circle(canvas,0f,340f,31f,Color.argb(45,255,255,255))
+        canvas.restore()
+        if(e.hp<3) for(i in 0 until e.hp) rect(canvas,x-12f+i*11f,292f,7f,4f,rgb(233,104,133))
+    }
+
     private fun drawWraith(canvas: Canvas, enemy: Enemy) {
         val x = enemy.x
         val phase = elapsed * 8.5f + enemy.home * 0.01f
