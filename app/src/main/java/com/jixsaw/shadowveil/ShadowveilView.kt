@@ -70,6 +70,7 @@ class ShadowveilView(context: Context) : View(context) {
     )
     private val spikes = listOf(790f, 1120f, 1640f, 2160f, 2630f, 3100f)
     private val enemies = mutableListOf<Enemy>()
+    private val hitThisSwing = mutableSetOf<Float>()
     private val pickups = mutableListOf<Pickup>()
 
     private data class Platform(val x: Float, val top: Float, val width: Float)
@@ -468,6 +469,7 @@ class ShadowveilView(context: Context) : View(context) {
         hurtTimer = 0f
         shake = 0f
         enemies.clear()
+        hitThisSwing.clear()
         enemies.addAll(listOf(Enemy(650f, 650f), Enemy(1220f, 1220f), Enemy(1990f, 1990f), Enemy(2600f, 2600f), Enemy(3160f, 3160f)))
         pickups.clear()
         listOf(430f, 730f, 1050f, 1450f, 1760f, 2140f, 2470f, 2890f, 3300f).forEach { pickups.add(Pickup(it)) }
@@ -530,8 +532,9 @@ class ShadowveilView(context: Context) : View(context) {
         }
 
         if (attackTimer > 0.10f && attackTimer < 0.22f) {
-            enemies.filter { it.alive && abs(it.x - (playerX + facing * 38f)) < 65f && abs(it.x - playerX) < 92f }
+            enemies.filter { it.alive && !hitThisSwing.contains(it.home) && abs(it.x - (playerX + facing * 38f)) < 65f && abs(it.x - playerX) < 92f }
                 .forEach { enemy ->
+                    hitThisSwing.add(enemy.home)
                     enemy.hp -= 1
                     enemy.hitFlash = 0.16f
                     enemy.x += facing * 16f
@@ -558,6 +561,25 @@ class ShadowveilView(context: Context) : View(context) {
         }
         camera = (playerX - 330f).coerceIn(0f, WORLD - W)
         if (playerX >= 3470f) state = WON
+    }
+
+    private fun retryFromCheckpoint() {
+        if (checkpointX <= 150f) { startGame(); return }
+        playerX = checkpointX + 42f
+        playerY = FLOOR
+        previousY = FLOOR
+        velocityY = 0f
+        health = 5
+        hurtTimer = 0f
+        attackTimer = 0f
+        attackCooldown = 0f
+        hitThisSwing.clear()
+        camera = (playerX - 330f).coerceIn(0f, WORLD - W)
+        pointers.clear()
+        moveLeft = false
+        moveRight = false
+        state = PLAYING
+        previousFrame = 0L
     }
 
     private fun damagePlayer(amount: Int) {
@@ -598,7 +620,7 @@ class ShadowveilView(context: Context) : View(context) {
                 else -> state = PLAYING
             }
             DEAD, WON -> when {
-                y in 245f..310f -> startGame()
+                y in 245f..310f -> retryFromCheckpoint()
                 y in 310f..370f -> { resetWorld(); state = MENU }
             }
         }
@@ -635,6 +657,7 @@ class ShadowveilView(context: Context) : View(context) {
                                 if (role == ATTACK && attackCooldown <= 0f) {
                                     attackTimer = 0.24f
                                     attackCooldown = 0.34f
+                                    hitThisSwing.clear()
                                 }
                             }
                         }
