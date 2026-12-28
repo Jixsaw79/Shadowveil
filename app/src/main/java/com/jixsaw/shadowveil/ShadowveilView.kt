@@ -553,7 +553,7 @@ class ShadowveilView(context: Context) : View(context) {
         label(canvas, "SOULS  " + souls, 36f, 62f, 12f, rgb(225, 185, 122), bold = false)
         enemies.firstOrNull { it.boss && it.alive }?.let { boss ->
             roundRect(canvas,330f,18f,300f,12f,5f,rgb(44,28,39))
-            roundRect(canvas,330f,18f,300f*(boss.hp/22f).coerceIn(0f,1f),12f,5f,rgb(190,54,91))
+            roundRect(canvas,330f,18f,300f*(boss.hp.toFloat()/bossMaxHp[currentLevel]).coerceIn(0f,1f),12f,5f,rgb(190,54,91))
             label(canvas,bossNames[currentLevel],480f,14f,10f,rgb(221,174,188),Paint.Align.CENTER)
         }
         for (i in 0 until 5) {
@@ -766,9 +766,9 @@ class ShadowveilView(context: Context) : View(context) {
                 val dir = if (playerX < enemy.x) -1f else 1f
                 when (currentLevel) {
                     0 -> if (distance < 520f && distance > 150f) projectiles.add(Projectile(enemy.x, 340f, dir * 315f, -35f))
-                    1 -> projectiles.add(Projectile(enemy.x, FLOOR - 22f, dir * 285f, 0f))
-                    2 -> for (offset in listOf(-78f, 0f, 78f)) projectiles.add(Projectile(playerX + offset, 210f, 0f, 260f))
-                    else -> {
+                    1 -> if (distance < 620f) projectiles.add(Projectile(enemy.x, FLOOR - 22f, dir * 285f, 0f))
+                    2 -> if (distance < 650f) for (offset in listOf(-78f, 0f, 78f)) projectiles.add(Projectile(playerX + offset, 210f, 0f, 260f))
+                    else -> if (distance < 560f) {
                         projectiles.add(Projectile(enemy.x, 300f, dir * 330f, -100f))
                         projectiles.add(Projectile(enemy.x, 350f, dir * 330f, 0f))
                         projectiles.add(Projectile(enemy.x, 400f, dir * 330f, 100f))
