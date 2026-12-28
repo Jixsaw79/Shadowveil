@@ -472,6 +472,11 @@ class ShadowveilView(context: Context) : View(context) {
         roundRect(canvas, 20f, 18f, 235f, 58f, 8f, Color.argb(185, 12, 13, 25))
         label(canvas, levelNames[currentLevel], 36f, 42f, 15f, rgb(211, 194, 200))
         label(canvas, "SOULS  " + souls, 36f, 62f, 12f, rgb(225, 185, 122), bold = false)
+        enemies.firstOrNull { it.boss && it.alive }?.let { boss ->
+            roundRect(canvas,330f,18f,300f,12f,5f,rgb(44,28,39))
+            roundRect(canvas,330f,18f,300f*(boss.hp/22f).coerceIn(0f,1f),12f,5f,rgb(190,54,91))
+            label(canvas,"THE HOLLOW WARDEN",480f,14f,10f,rgb(221,174,188),Paint.Align.CENTER)
+        }
         for (i in 0 until 5) {
             val col = if (i < health) rgb(207, 76, 105) else rgb(61, 53, 67)
             circle(canvas, 822f + i * 24f, 38f, 8f, col)
