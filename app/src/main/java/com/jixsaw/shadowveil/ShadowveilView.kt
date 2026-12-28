@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
@@ -13,230 +15,647 @@ import kotlin.math.min
 import kotlin.random.Random
 
 class ShadowveilView(context: Context) : View(context) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val worldW = 2700f
-    private var mode = 0 // 0 title, 1 playing, 2 paused, 3 dead, 4 won
-    private var px = 110f
-    private var py = 350f
-    private var vx = 0f
-    private var vy = 0f
-    private var camera = 0f
-    private var hp = 3
-    private var coins = 0
-    private var checkpoint = 110f
-    private var facing = 1
-    private var grounded = true
-    private var attackTime = 0f
-    private var invuln = 0f
+    companion object {
+        private const val W = 960f
+        private const val H = 540f
+        private const val WORLD = 3600f
+        private const val FLOOR = 430f
+        private const val MENU = 0
+        private const val PLAYING = 1
+        private const val PAUSED = 2
+        private const val HOW_TO = 3
+        private const val SETTINGS = 4
+        private const val CREDITS = 5
+        private const val DEAD = 6
+        private const val WON = 7
+        private const val LEFT = 1
+        private const val RIGHT = 2
+        private const val JUMP = 3
+        private const val ATTACK = 4
+    }
+
+    private val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+    private val smooth = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val random = Random(79)
+    private var state = MENU
+    private var previousFrame = 0L
     private var elapsed = 0f
-    private var last = 0L
-    private var left = false
-    private var right = false
-    private var jump = false
-    private var attack = false
-    private val enemies = mutableListOf(Enemy(620f), Enemy(1050f), Enemy(1580f), Enemy(2050f))
-    private val pickups = mutableListOf(700f, 1160f, 1480f, 1880f, 2260f)
-    private val stars = List(90) { Pair(Random.nextFloat() * 960f, Random.nextFloat() * 300f) }
+    private var camera = 0f
+    private var playerX = 150f
+    private var playerY = FLOOR
+    private var previousY = FLOOR
+    private var velocityY = 0f
+    private var facing = 1
+    private var health = 5
+    private var souls = 0
+    private var checkpointX = 150f
+    private var grounded = true
+    private var jumpQueued = false
+    private var attackTimer = 0f
+    private var attackCooldown = 0f
+    private var hurtTimer = 0f
+    private var moveLeft = false
+    private var moveRight = false
+    private var soundOn = true
+    private var shake = 0f
+    private var menuSelection = 0
+    private var lastWidth = 0
+    private var lastHeight = 0
+    private val pointers = mutableMapOf<Int, Int>()
+    private val stars = List(115) { Pair(random.nextFloat() * 1500f, random.nextFloat() * 280f) }
+    private val platforms = listOf(
+        Platform(520f, 352f, 150f), Platform(920f, 315f, 155f),
+        Platform(1330f, 350f, 170f), Platform(1850f, 310f, 170f),
+        Platform(2310f, 350f, 170f), Platform(2780f, 315f, 170f)
+    )
+    private val spikes = listOf(790f, 1120f, 1640f, 2160f, 2630f, 3100f)
+    private val enemies = mutableListOf<Enemy>()
+    private val pickups = mutableListOf<Pickup>()
 
-    private data class Enemy(var x: Float, var hp: Int = 2, var dir: Int = -1, var alive: Boolean = true, var hitFlash: Float = 0f)
+    private data class Platform(val x: Float, val top: Float, val width: Float)
+    private data class Enemy(
+        var x: Float, val home: Float, var hp: Int = 3, var direction: Int = -1,
+        var alive: Boolean = true, var hitFlash: Float = 0f, var attackFlash: Float = 0f
+    )
+    private data class Pickup(val x: Float, var taken: Boolean = false)
 
-    init { isFocusable = true }
+    init {
+        isFocusable = true
+        resetWorld()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        lastWidth = w
+        lastHeight = h
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val sx = width / 960f
-        val sy = height / 540f
-        canvas.save()
-        canvas.scale(sx, sy)
+        if (width == 0 || height == 0) return
         val now = System.nanoTime()
-        val dt = if (last == 0L) 0f else min(0.033f, (now - last) / 1_000_000_000f)
-        last = now
-        if (mode == 1) update(dt)
-        drawWorld(canvas)
-        when (mode) {
-            0 -> drawTitle(canvas)
-            1 -> drawHud(canvas)
-            2 -> { drawHud(canvas); drawPanel(canvas, "PAUSED", "Tap RESUME to continue", "RESUME") }
-            3 -> drawPanel(canvas, "YOU HAVE FALLEN", "The veil claims another soul", "RETRY")
-            4 -> drawPanel(canvas, "CHAPTER CLEARED", "You survived the Shattered Hollow", "PLAY AGAIN")
+        val dt = if (previousFrame == 0L) 0f else ((now - previousFrame) / 1_000_000_000f).coerceIn(0f, 0.033f)
+        previousFrame = now
+        elapsed += dt
+        if (state == PLAYING) update(dt)
+
+        val scale = min(width / W, height / H)
+        val offsetX = (width - W * scale) / 2f
+        val offsetY = (height - H * scale) / 2f
+        canvas.save()
+        canvas.translate(offsetX, offsetY)
+        canvas.scale(scale, scale)
+        drawBackdrop(canvas)
+        if (state == PLAYING || state == PAUSED || state == DEAD || state == WON) {
+            drawLevel(canvas)
+            drawPlayer(canvas)
+            drawHud(canvas)
+        }
+        when (state) {
+            MENU -> drawMainMenu(canvas)
+            HOW_TO -> drawInfoPanel(canvas, "HOW TO PLAY", listOf("MOVE  -  LEFT / RIGHT", "JUMP  -  CLEAR GAPS AND SPIKES", "STRIKE  -  FACE AN ENEMY AND ATTACK", "COLLECT LOST SOULS TO SCORE", "REACH THE GATE AT THE END"), "BACK")
+            SETTINGS -> drawSettings(canvas)
+            CREDITS -> drawInfoPanel(canvas, "THE MAKING OF SHADOWVEIL", listOf("A DARK-FANTASY SIDE-SCROLLER", "BUILT WITH KOTLIN AND ANDROID CANVAS", "NO GAME ENGINE REQUIRED", "ART AND CODE: JIXSAW"), "BACK")
+            PAUSED -> drawPauseMenu(canvas)
+            DEAD -> drawEndPanel(canvas, "YOU HAVE FALLEN", "The Hollow has claimed another soul.", "RETRY")
+            WON -> drawEndPanel(canvas, "THE VEIL IS BROKEN", "The Shattered Hollow is behind you.", "PLAY AGAIN")
         }
         canvas.restore()
-        postInvalidateDelayed(16)
+        postInvalidateOnAnimation()
+    }
+
+    private fun c(value: Int) { paint.color = value; paint.style = Paint.Style.FILL }
+    private fun rgb(r: Int, g: Int, b: Int) = Color.rgb(r, g, b)
+    private fun rect(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, color: Int) {
+        c(color); canvas.drawRect(x, y, x + w, y + h, paint)
+    }
+    private fun roundRect(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, radius: Float, color: Int, stroke: Boolean = false, sw: Float = 1f) {
+        c(color)
+        if (stroke) { paint.style = Paint.Style.STROKE; paint.strokeWidth = sw }
+        canvas.drawRoundRect(RectF(x, y, x + w, y + h), radius, radius, paint)
+        paint.style = Paint.Style.FILL
+    }
+    private fun circle(canvas: Canvas, x: Float, y: Float, radius: Float, color: Int) {
+        c(color); canvas.drawCircle(x, y, radius, paint)
+    }
+    private fun line(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, color: Int, width: Float) {
+        c(color); paint.strokeWidth = width; paint.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(x1, y1, x2, y2, paint)
+    }
+    private fun polygon(canvas: Canvas, points: FloatArray, color: Int) {
+        c(color)
+        val path = Path()
+        path.moveTo(points[0], points[1])
+        var i = 2
+        while (i < points.size) { path.lineTo(points[i], points[i + 1]); i += 2 }
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+    private fun label(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align = Paint.Align.LEFT, bold: Boolean = true) {
+        smooth.color = color
+        smooth.textSize = size
+        smooth.textAlign = align
+        smooth.typeface = Typeface.create(if (bold) "serif" else "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        canvas.drawText(value, x, y, smooth)
+    }
+
+    private fun drawBackdrop(canvas: Canvas) {
+        rect(canvas, 0f, 0f, W, H, rgb(8, 10, 20))
+        // Distant moon and its restrained halo.
+        for (r in 5 downTo 1) circle(canvas, 765f, 118f, 57f + r * 13f, Color.argb(7, 151, 161, 193))
+        circle(canvas, 765f, 118f, 54f, rgb(170, 174, 188))
+        circle(canvas, 783f, 105f, 49f, rgb(8, 10, 20))
+        circle(canvas, 743f, 96f, 2f, rgb(111, 119, 143))
+        circle(canvas, 752f, 130f, 3f, rgb(111, 119, 143))
+        stars.forEachIndexed { index, star ->
+            val x = (star.first - camera * 0.08f) % 1500f
+            val sx = if (x < 0f) x + 1500f else x
+            val twinkle = if ((elapsed * 2f + index) % 4f > 2f) 150 else 105
+            rect(canvas, sx, star.second, if (index % 7 == 0) 3f else 2f, if (index % 7 == 0) 3f else 2f, rgb(twinkle, twinkle, twinkle + 12))
+        }
+        // Layered mountain silhouettes.
+        drawMountainLayer(canvas, 300f, 0.12f, rgb(18, 22, 37), 165f)
+        drawMountainLayer(canvas, 350f, 0.22f, rgb(22, 25, 40), 115f)
+        // Gothic city skyline, offset for parallax.
+        canvas.save()
+        canvas.translate(-(camera * 0.30f % 520f), 0f)
+        for (i in -1..4) drawCastle(canvas, i * 520f + 270f, 0f, 0.78f + (i % 2) * 0.12f)
+        canvas.restore()
+        // Distant mist bands.
+        for (i in 0..3) {
+            val x = ((i * 290f - camera * 0.17f) % 1250f)
+            roundRect(canvas, if (x < -260f) x + 1250f else x, 330f + i * 21f, 280f, 7f, 4f, Color.argb(18, 144, 147, 168))
+        }
+    }
+
+    private fun drawMountainLayer(canvas: Canvas, base: Float, speed: Float, color: Int, height: Float) {
+        val shift = (camera * speed) % 360f
+        for (i in -1..4) {
+            val x = i * 360f - shift
+            polygon(canvas, floatArrayOf(x, base + 145f, x + 125f, base - height, x + 250f, base + 35f, x + 360f, base - height * 0.35f, x + 440f, base + 145f), color)
+        }
+    }
+
+    private fun drawCastle(canvas: Canvas, x: Float, y: Float, scale: Float) {
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(scale, scale)
+        val stone = rgb(25, 27, 42)
+        val edge = rgb(40, 40, 57)
+        rect(canvas, -100f, 250f, 205f, 180f, stone)
+        rect(canvas, -78f, 208f, 42f, 222f, stone)
+        rect(canvas, 35f, 180f, 55f, 250f, stone)
+        polygon(canvas, floatArrayOf(-84f, 210f, -57f, 153f, -30f, 210f), edge)
+        polygon(canvas, floatArrayOf(30f, 182f, 62f, 112f, 94f, 182f), edge)
+        polygon(canvas, floatArrayOf(-105f, 254f, -82f, 223f, -59f, 254f), edge)
+        rect(canvas, -70f, 280f, 9f, 34f, rgb(112, 70, 82))
+        rect(canvas, 48f, 225f, 10f, 37f, rgb(126, 76, 87))
+        rect(canvas, -7f, 315f, 24f, 62f, rgb(12, 14, 26))
+        rect(canvas, -1f, 319f, 5f, 10f, rgb(180, 105, 111))
+        canvas.restore()
+    }
+
+    private fun drawLevel(canvas: Canvas) {
+        canvas.save()
+        canvas.translate(-camera, 0f)
+        // Far broken walls and tombstones.
+        for (i in 0..17) {
+            val x = i * 215f + 45f
+            rect(canvas, x, 376f, 5f, 54f, rgb(38, 38, 51))
+            rect(canvas, x - 12f, 376f, 29f, 5f, rgb(49, 45, 59))
+            rect(canvas, x + 4f, 394f, 2f, 13f, rgb(82, 66, 80))
+        }
+        // Ground with layered stonework.
+        rect(canvas, 0f, FLOOR, WORLD, H - FLOOR, rgb(24, 24, 34))
+        rect(canvas, 0f, FLOOR, WORLD, 7f, rgb(77, 62, 75))
+        rect(canvas, 0f, FLOOR + 7f, WORLD, 4f, rgb(43, 39, 52))
+        for (i in 0..95) {
+            val x = i * 39f
+            rect(canvas, x, 451f + (i % 3) * 22f, 25f, 3f, rgb(43 + i % 8, 40, 51))
+            rect(canvas, x + 14f, 477f + (i % 2) * 18f, 13f, 2f, rgb(50, 43, 54))
+            if (i % 4 == 0) rect(canvas, x + 5f, 439f, 2f, 8f, rgb(62, 48, 61))
+        }
+        // Broken pillars and hanging roots.
+        for (x in listOf(350f, 1010f, 1510f, 2020f, 2520f, 3020f)) {
+            rect(canvas, x, 300f, 18f, 130f, rgb(32, 31, 45))
+            rect(canvas, x - 5f, 296f, 28f, 7f, rgb(57, 49, 63))
+            rect(canvas, x + 4f, 319f, 3f, 48f, rgb(46, 42, 56))
+            line(canvas, x + 5f, 301f, x - 7f, 342f, rgb(47, 43, 55), 2f)
+        }
+        // Platforms with stone lips and undersides.
+        platforms.forEach { platform ->
+            rect(canvas, platform.x, platform.top, platform.width, 14f, rgb(64, 56, 68))
+            rect(canvas, platform.x, platform.top, platform.width, 4f, rgb(129, 91, 99))
+            rect(canvas, platform.x + 12f, platform.top + 14f, platform.width - 24f, 8f, rgb(34, 32, 45))
+            for (i in 0..3) rect(canvas, platform.x + 18f + i * 34f, platform.top + 7f, 2f, 4f, rgb(91, 72, 83))
+        }
+        // Spiked floor traps.
+        spikes.forEach { x ->
+            for (i in 0..4) {
+                polygon(canvas, floatArrayOf(x + i * 15f, FLOOR + 1f, x + 7.5f + i * 15f, FLOOR - 26f, x + 15f + i * 15f, FLOOR + 1f), rgb(139, 92, 105))
+                line(canvas, x + 7.5f + i * 15f, FLOOR - 21f, x + 7.5f + i * 15f, FLOOR - 4f, rgb(194, 140, 145), 1f)
+            }
+        }
+        // Checkpoint obelisk.
+        rect(canvas, 1710f, 332f, 9f, 98f, rgb(74, 48, 70))
+        polygon(canvas, floatArrayOf(1704f, 337f, 1714f, 316f, 1725f, 337f), rgb(111, 69, 92))
+        for (r in 3 downTo 1) circle(canvas, 1714f, 316f, 8f + r * 5f, Color.argb(13, 221, 105, 155))
+        circle(canvas, 1714f, 316f, 7f, rgb(218, 113, 157))
+        label(canvas, "CHECKPOINT", 1714f, 300f, 10f, rgb(173, 130, 154), Paint.Align.CENTER)
+        // Soul fragments.
+        pickups.filter { !it.taken }.forEachIndexed { index, item ->
+            val bob = kotlin.math.sin(elapsed * 3f + index) * 5f
+            canvas.save()
+            canvas.rotate(45f, item.x, 375f + bob)
+            rect(canvas, item.x - 6f, 369f + bob, 12f, 12f, rgb(227, 182, 118))
+            rect(canvas, item.x - 2f, 373f + bob, 4f, 4f, rgb(255, 230, 174))
+            canvas.restore()
+            circle(canvas, item.x, 375f + bob, 14f, Color.argb(18, 245, 193, 129))
+        }
+        // Ancient gate at the end of the route.
+        for (r in 3 downTo 1) {
+            c(Color.argb(12, 172, 111, 220))
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 7f
+            canvas.drawOval(RectF(3440f - r * 5f, 276f - r * 5f, 3535f + r * 5f, 433f + r * 5f), paint)
+            paint.style = Paint.Style.FILL
+        }
+        c(rgb(64, 42, 91)); canvas.drawOval(RectF(3440f, 276f, 3535f, 433f), paint)
+        c(rgb(18, 16, 31)); canvas.drawOval(RectF(3452f, 287f, 3523f, 422f), paint)
+        line(canvas, 3458f, 407f, 3518f, 301f, rgb(139, 96, 182), 3f)
+        line(canvas, 3517f, 407f, 3460f, 302f, rgb(139, 96, 182), 2f)
+        // Enemy patrols.
+        enemies.filter { it.alive }.forEach { drawWraith(canvas, it) }
+        canvas.restore()
+    }
+
+    private fun drawWraith(canvas: Canvas, enemy: Enemy) {
+        val x = enemy.x
+        val bob = kotlin.math.sin(elapsed * 3.2f + enemy.home) * 4f
+        val eye = if (enemy.hitFlash > 0f) rgb(255, 235, 225) else rgb(244, 81, 111)
+        // Wispy aura.
+        for (i in 3 downTo 1) circle(canvas, x, 377f + bob, 19f + i * 7f, Color.argb(7, 126, 54, 91))
+        // Ragged spectral mantle.
+        polygon(canvas, floatArrayOf(
+            x - 18f, 364f + bob, x - 25f, 391f + bob, x - 17f, 401f + bob,
+            x - 12f, 392f + bob, x - 4f, 406f + bob, x + 3f, 393f + bob,
+            x + 12f, 404f + bob, x + 22f, 390f + bob, x + 19f, 364f + bob
+        ), if (enemy.hitFlash > 0f) rgb(206, 190, 200) else rgb(57, 37, 58))
+        // Hood and skull.
+        circle(canvas, x, 363f + bob, 18f, rgb(78, 54, 73))
+        polygon(canvas, floatArrayOf(x - 15f, 359f + bob, x - 12f, 344f + bob, x - 4f, 337f + bob, x + 8f, 340f + bob, x + 16f, 354f + bob, x + 12f, 368f + bob, x - 12f, 369f + bob), rgb(112, 89, 99))
+        polygon(canvas, floatArrayOf(x - 10f, 354f + bob, x - 4f, 346f + bob, x + 6f, 347f + bob, x + 11f, 357f + bob, x + 6f, 368f + bob, x - 7f, 368f + bob), rgb(28, 24, 36))
+        // Horns.
+        polygon(canvas, floatArrayOf(x - 12f, 350f + bob, x - 23f, 332f + bob, x - 17f, 355f + bob), rgb(88, 67, 81))
+        polygon(canvas, floatArrayOf(x + 11f, 350f + bob, x + 23f, 331f + bob, x + 18f, 356f + bob), rgb(88, 67, 81))
+        // Eyes, nose and teeth.
+        rect(canvas, x - 9f, 356f + bob, 6f, 3f, eye)
+        rect(canvas, x + 4f, 356f + bob, 6f, 3f, eye)
+        polygon(canvas, floatArrayOf(x - 2f, 361f + bob, x + 2f, 361f + bob, x, 366f + bob), rgb(12, 11, 22))
+        line(canvas, x - 5f, 370f + bob, x + 5f, 370f + bob, rgb(186, 139, 151), 1f)
+        // Long spectral claws.
+        line(canvas, x - 16f, 374f + bob, x - 27f, 387f + bob, rgb(119, 91, 113), 3f)
+        line(canvas, x + 16f, 374f + bob, x + 27f, 387f + bob, rgb(119, 91, 113), 3f)
+        // Health pips.
+        if (enemy.hp < 3) {
+            for (i in 0 until enemy.hp) rect(canvas, x - 10f + i * 8f, 326f + bob, 5f, 3f, rgb(229, 105, 130))
+        }
+    }
+
+    private fun drawPlayer(canvas: Canvas) {
+        canvas.save()
+        canvas.translate(-camera, 0f)
+        if (hurtTimer <= 0f || (elapsed * 14f).toInt() % 2 == 0) {
+            val x = playerX
+            val y = playerY
+            val cape = if (moveLeft || moveRight) kotlin.math.sin(elapsed * 12f) * 4f else 0f
+            // Trailing cloak.
+            polygon(canvas, floatArrayOf(x - facing * 8f, y - 42f, x - facing * 24f, y - 31f + cape, x - facing * 28f, y - 7f, x - facing * 11f, y - 15f), rgb(69, 36, 57))
+            // Boots and greaves.
+            rect(canvas, x - 13f, y - 13f, 10f, 12f, rgb(30, 31, 43))
+            rect(canvas, x + 3f, y - 13f, 10f, 12f, rgb(30, 31, 43))
+            rect(canvas, x - 12f, y - 5f, 11f, 4f, rgb(102, 78, 83))
+            rect(canvas, x + 3f, y - 5f, 11f, 4f, rgb(102, 78, 83))
+            // Armoured body.
+            polygon(canvas, floatArrayOf(x - 12f, y - 43f, x + 12f, y - 43f, x + 15f, y - 17f, x + 8f, y - 12f, x - 9f, y - 12f, x - 15f, y - 18f), rgb(64, 76, 91))
+            rect(canvas, x - 9f, y - 37f, 18f, 5f, rgb(105, 116, 127))
+            rect(canvas, x - 3f, y - 31f, 6f, 14f, rgb(40, 47, 63))
+            // Shoulder plates.
+            rect(canvas, x - 17f, y - 42f, 9f, 9f, rgb(100, 107, 119))
+            rect(canvas, x + 8f, y - 42f, 9f, 9f, rgb(100, 107, 119))
+            // Hood and face shadow.
+            polygon(canvas, floatArrayOf(x - 14f, y - 48f, x - 8f, y - 61f, x + 7f, y - 62f, x + 15f, y - 49f, x + 12f, y - 36f, x - 12f, y - 36f), rgb(42, 37, 53))
+            rect(canvas, x - 8f, y - 49f, 16f, 10f, rgb(19, 21, 32))
+            rect(canvas, x + facing * 3f, y - 46f, 5f, 3f, rgb(230, 178, 123))
+            // Hood rim and crest.
+            line(canvas, x - 13f, y - 49f, x + 13f, y - 49f, rgb(139, 111, 121), 2f)
+            rect(canvas, x - 2f, y - 64f, 4f, 6f, rgb(129, 74, 94))
+            // Sword and slash arc.
+            if (attackTimer > 0f) {
+                val progress = 1f - attackTimer / 0.24f
+                val sx = x + facing * 15f
+                line(canvas, sx, y - 29f, x + facing * (34f + progress * 22f), y - 55f, rgb(206, 215, 220), 4f)
+                line(canvas, sx, y - 29f, sx - facing * 5f, y - 24f, rgb(151, 111, 91), 3f)
+                c(Color.argb(120, 205, 194, 221)); paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f
+                canvas.drawArc(RectF(x - 35f, y - 83f, x + 35f, y - 12f), if (facing > 0) 205f else -25f, 105f, false, paint)
+                paint.style = Paint.Style.FILL
+            } else {
+                line(canvas, x + facing * 12f, y - 28f, x + facing * 23f, y - 39f, rgb(163, 174, 183), 3f)
+            }
+        }
+        canvas.restore()
+    }
+
+    private fun drawHud(canvas: Canvas) {
+        roundRect(canvas, 20f, 18f, 235f, 58f, 8f, Color.argb(185, 12, 13, 25))
+        label(canvas, "SHATTERED HOLLOW", 36f, 42f, 15f, rgb(211, 194, 200))
+        label(canvas, "SOULS  " + souls, 36f, 62f, 12f, rgb(225, 185, 122), bold = false)
+        for (i in 0 until 5) {
+            val col = if (i < health) rgb(207, 76, 105) else rgb(61, 53, 67)
+            circle(canvas, 822f + i * 24f, 38f, 8f, col)
+            circle(canvas, 818f + i * 24f, 34f, 5f, col)
+        }
+        menuButton(canvas, 888f, 20f, 50f, 42f, "Ⅱ")
+        // Direction controls.
+        controlButton(canvas, 28f, 445f, 68f, 68f, "◀")
+        controlButton(canvas, 105f, 445f, 68f, 68f, "▶")
+        controlButton(canvas, 760f, 445f, 78f, 68f, "JUMP")
+        controlButton(canvas, 850f, 445f, 82f, 68f, "STRIKE")
+    }
+
+    private fun menuButton(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, text: String) {
+        roundRect(canvas, x, y, w, h, 7f, rgb(42, 34, 49), true, 2f)
+        label(canvas, text, x + w / 2f, y + h / 2f + 7f, 19f, rgb(220, 204, 210), Paint.Align.CENTER)
+    }
+
+    private fun controlButton(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, text: String) {
+        roundRect(canvas, x, y, w, h, 10f, Color.argb(175, 27, 27, 42))
+        roundRect(canvas, x, y, w, h, 10f, Color.argb(150, 133, 103, 126), true, 2f)
+        label(canvas, text, x + w / 2f, y + h / 2f + 7f, if (text.length > 2) 13f else 25f, rgb(225, 211, 217), Paint.Align.CENTER)
+    }
+
+    private fun drawMainMenu(canvas: Canvas) {
+        // Menu foreground framing.
+        rect(canvas, 0f, 0f, W, H, Color.argb(95, 4, 5, 13))
+        polygon(canvas, floatArrayOf(0f, 0f, 210f, 0f, 110f, 540f, 0f, 540f), Color.argb(75, 3, 4, 11))
+        polygon(canvas, floatArrayOf(960f, 0f, 760f, 0f, 860f, 540f, 960f, 540f), Color.argb(75, 3, 4, 11))
+        label(canvas, "A KINGDOM LOST BENEATH THE VEIL", 480f, 112f, 15f, rgb(165, 143, 160), Paint.Align.CENTER, false)
+        label(canvas, "SHADOWVEIL", 480f, 185f, 64f, rgb(225, 211, 216), Paint.Align.CENTER)
+        line(canvas, 332f, 207f, 628f, 207f, rgb(126, 88, 111), 2f)
+        label(canvas, "THE SHATTERED HOLLOW", 480f, 236f, 16f, rgb(196, 154, 166), Paint.Align.CENTER)
+        menuButton(canvas, 365f, 278f, 230f, 48f, "NEW JOURNEY")
+        menuButton(canvas, 365f, 337f, 230f, 42f, "HOW TO PLAY")
+        menuButton(canvas, 365f, 390f, 108f, 40f, "SETTINGS")
+        menuButton(canvas, 487f, 390f, 108f, 40f, "CREDITS")
+        label(canvas, "TOUCH TO BEGIN YOUR DESCENT", 480f, 478f, 12f, rgb(120, 111, 133), Paint.Align.CENTER, false)
+        label(canvas, "v0.2  -  ANDROID", 480f, 510f, 10f, rgb(82, 81, 101), Paint.Align.CENTER, false)
+    }
+
+    private fun panel(canvas: Canvas, title: String, subtitle: String, action: String, secondary: String? = null) {
+        rect(canvas, 0f, 0f, W, H, Color.argb(205, 4, 5, 13))
+        roundRect(canvas, 260f, 110f, 440f, 330f, 12f, rgb(18, 17, 30), true, 2f)
+        line(canvas, 315f, 176f, 645f, 176f, rgb(111, 74, 96), 2f)
+        label(canvas, title, 480f, 157f, 31f, rgb(222, 204, 211), Paint.Align.CENTER)
+        label(canvas, subtitle, 480f, 208f, 14f, rgb(165, 148, 166), Paint.Align.CENTER, false)
+        menuButton(canvas, 360f, 255f, 240f, 48f, action)
+        if (secondary != null) menuButton(canvas, 360f, 316f, 240f, 42f, secondary)
+    }
+
+    private fun drawPauseMenu(canvas: Canvas) {
+        panel(canvas, "PAUSED", "The Hollow waits in silence.", "RESUME", "RESTART")
+        label(canvas, "Tap outside the panel to return to the game", 480f, 390f, 11f, rgb(116, 109, 129), Paint.Align.CENTER, false)
+    }
+
+    private fun drawEndPanel(canvas: Canvas, title: String, subtitle: String, action: String) {
+        panel(canvas, title, subtitle, action, "MAIN MENU")
+        label(canvas, "SOULS COLLECTED  " + souls, 480f, 389f, 12f, rgb(207, 173, 126), Paint.Align.CENTER, false)
+    }
+
+    private fun drawInfoPanel(canvas: Canvas, title: String, lines: List<String>, action: String) {
+        rect(canvas, 0f, 0f, W, H, Color.argb(210, 4, 5, 13))
+        roundRect(canvas, 240f, 75f, 480f, 390f, 12f, rgb(18, 17, 30), true, 2f)
+        label(canvas, title, 480f, 130f, 27f, rgb(222, 204, 211), Paint.Align.CENTER)
+        line(canvas, 310f, 151f, 650f, 151f, rgb(111, 74, 96), 2f)
+        lines.forEachIndexed { i, lineText ->
+            label(canvas, lineText, 480f, 202f + i * 37f, 14f, rgb(178, 164, 180), Paint.Align.CENTER, false)
+        }
+        menuButton(canvas, 380f, 400f, 200f, 42f, action)
+    }
+
+    private fun drawSettings(canvas: Canvas) {
+        rect(canvas, 0f, 0f, W, H, Color.argb(210, 4, 5, 13))
+        roundRect(canvas, 260f, 110f, 440f, 320f, 12f, rgb(18, 17, 30), true, 2f)
+        label(canvas, "SETTINGS", 480f, 163f, 30f, rgb(222, 204, 211), Paint.Align.CENTER)
+        line(canvas, 325f, 183f, 635f, 183f, rgb(111, 74, 96), 2f)
+        menuButton(canvas, 350f, 225f, 260f, 48f, if (soundOn) "SOUND  :  ON" else "SOUND  :  OFF")
+        menuButton(canvas, 380f, 330f, 200f, 45f, "BACK")
+        label(canvas, "VISUAL EFFECTS ARE ALWAYS ENABLED", 480f, 305f, 10f, rgb(117, 111, 130), Paint.Align.CENTER, false)
+    }
+
+    private fun resetWorld() {
+        playerX = 150f
+        playerY = FLOOR
+        previousY = FLOOR
+        velocityY = 0f
+        facing = 1
+        health = 5
+        souls = 0
+        checkpointX = 150f
+        camera = 0f
+        grounded = true
+        attackTimer = 0f
+        attackCooldown = 0f
+        hurtTimer = 0f
+        shake = 0f
+        enemies.clear()
+        enemies.addAll(listOf(Enemy(650f, 650f), Enemy(1220f, 1220f), Enemy(1990f, 1990f), Enemy(2600f, 2600f), Enemy(3160f, 3160f)))
+        pickups.clear()
+        listOf(430f, 730f, 1050f, 1450f, 1760f, 2140f, 2470f, 2890f, 3300f).forEach { pickups.add(Pickup(it)) }
+        pointers.clear()
+        moveLeft = false
+        moveRight = false
+        jumpQueued = false
+    }
+
+    private fun startGame() {
+        resetWorld()
+        state = PLAYING
+        previousFrame = 0L
     }
 
     private fun update(dt: Float) {
-        elapsed += dt
-        if (attackTime > 0f) attackTime -= dt
-        if (invuln > 0f) invuln -= dt
-        val accel = 850f
-        vx = when { left && !right -> -220f; right && !left -> 220f; else -> 0f }
-        if (vx != 0f) facing = if (vx > 0) 1 else -1
-        if (jump && grounded) { vy = -520f; grounded = false }
-        jump = false
-        px = (px + vx * dt).coerceIn(35f, worldW - 80f)
-        vy += 1250f * dt
-        py += vy * dt
-        if (py >= 350f) { py = 350f; vy = 0f; grounded = true }
-        if (px > 1280f && checkpoint < 1200f) checkpoint = 1320f
-        if (attack && attackTime <= 0f) {
-            attackTime = 0.28f
-            enemies.filter { it.alive && abs(it.x - (px + facing * 48f)) < 82f && abs(it.x - px) < 125f }
-                .forEach { it.hp--; it.hitFlash = 0.18f; if (it.hp <= 0) { it.alive = false; coins += 2 } }
+        if (attackTimer > 0f) attackTimer = max(0f, attackTimer - dt)
+        if (attackCooldown > 0f) attackCooldown = max(0f, attackCooldown - dt)
+        if (hurtTimer > 0f) hurtTimer = max(0f, hurtTimer - dt)
+        if (shake > 0f) shake = max(0f, shake - dt * 18f)
+
+        val speed = if (moveLeft.xor(moveRight)) 205f else 0f
+        if (moveLeft && !moveRight) facing = -1
+        if (moveRight && !moveLeft) facing = 1
+        val oldFoot = playerY
+        previousY = playerY
+        if (jumpQueued && grounded) {
+            velocityY = -555f
+            grounded = false
         }
-        attack = false
-        enemies.forEach { e ->
-            if (e.alive) {
-                if (abs(e.x - px) < 270f) e.x += e.dir * 42f * dt
-                if (e.x < 560f || e.x > min(worldW - 150f, px + 420f)) e.dir *= -1
-                if (abs(e.x - px) < 42f && abs(py - 350f) < 55f && invuln <= 0f) {
-                    hp--; invuln = 1.1f; vx = -facing * 100f
-                    if (hp <= 0) mode = 3
+        jumpQueued = false
+        playerX = (playerX + (if (moveLeft) -speed else if (moveRight) speed else 0f) * dt).coerceIn(25f, WORLD - 80f)
+        velocityY += 1450f * dt
+        playerY += velocityY * dt
+        grounded = false
+
+        if (playerY >= FLOOR) {
+            playerY = FLOOR
+            velocityY = 0f
+            grounded = true
+        }
+        platforms.forEach { platform ->
+            val within = playerX + 12f > platform.x && playerX - 12f < platform.x + platform.width
+            if (within && velocityY >= 0f && oldFoot <= platform.top && playerY >= platform.top) {
+                playerY = platform.top
+                velocityY = 0f
+                grounded = true
+            }
+        }
+        // Spike collisions punish careless landings.
+        val onSpikes = spikes.any { playerX + 13f > it && playerX - 13f < it + 75f && playerY >= FLOOR - 2f }
+        if (onSpikes && hurtTimer <= 0f) damagePlayer(2)
+
+        if (playerX > 1670f && checkpointX < 1000f) {
+            checkpointX = 1710f
+        }
+        if (playerX > 1710f && checkpointX > 1000f) {
+            // The checkpoint becomes active once the player passes its marker.
+            checkpointX = 1710f
+        }
+
+        if (attackTimer > 0.10f && attackTimer < 0.22f) {
+            enemies.filter { it.alive && abs(it.x - (playerX + facing * 38f)) < 65f && abs(it.x - playerX) < 92f }
+                .forEach { enemy ->
+                    enemy.hp -= 1
+                    enemy.hitFlash = 0.16f
+                    enemy.x += facing * 16f
+                    if (enemy.hp <= 0) { enemy.alive = false; souls += 3 }
                 }
-                e.hitFlash = max(0f, e.hitFlash - dt)
+        }
+        enemies.forEach { enemy ->
+            if (!enemy.alive) return@forEach
+            enemy.hitFlash = max(0f, enemy.hitFlash - dt)
+            enemy.attackFlash = max(0f, enemy.attackFlash - dt)
+            val distance = abs(enemy.x - playerX)
+            if (distance < 310f) {
+                enemy.direction = if (playerX < enemy.x) -1 else 1
+                enemy.x += enemy.direction * 38f * dt
+            } else {
+                enemy.x += enemy.direction * 22f * dt
+                if (enemy.x < enemy.home - 105f || enemy.x > enemy.home + 105f) enemy.direction *= -1
+            }
+            if (distance < 38f && abs(playerY - FLOOR) < 65f && hurtTimer <= 0f) damagePlayer(1)
+        }
+        pickups.filter { !it.taken && abs(playerX - it.x) < 24f && abs(playerY - FLOOR) < 100f }.forEach {
+            it.taken = true
+            souls += 1
+        }
+        camera = (playerX - 330f).coerceIn(0f, WORLD - W)
+        if (playerX >= 3470f) state = WON
+    }
+
+    private fun damagePlayer(amount: Int) {
+        health -= amount
+        hurtTimer = 1.15f
+        shake = 4f
+        velocityY = -190f
+        if (health <= 0) {
+            health = 0
+            state = DEAD
+        }
+    }
+
+    private fun touchRole(x: Float, y: Float): Int {
+        if (y >= 435f && x < 98f) return LEFT
+        if (y >= 435f && x < 180f) return RIGHT
+        if (y >= 435f && x in 745f..845f) return JUMP
+        if (y >= 435f && x >= 845f) return ATTACK
+        return 0
+    }
+
+    private fun handleMenuTap(x: Float, y: Float) {
+        when (state) {
+            MENU -> when {
+                y in 265f..330f && x in 340f..620f -> startGame()
+                y in 330f..383f && x in 340f..620f -> state = HOW_TO
+                y in 385f..435f && x in 350f..480f -> state = SETTINGS
+                y in 385f..435f && x in 480f..610f -> state = CREDITS
+            }
+            HOW_TO, CREDITS -> if (y > 385f) state = MENU
+            SETTINGS -> when {
+                y in 215f..285f -> soundOn = !soundOn
+                y > 315f -> state = MENU
+            }
+            PAUSED -> when {
+                y in 245f..310f -> state = PLAYING
+                y in 310f..370f -> startGame()
+                else -> state = PLAYING
+            }
+            DEAD, WON -> when {
+                y in 245f..310f -> startGame()
+                y in 310f..370f -> { resetWorld(); state = MENU }
             }
         }
-        pickups.toList().forEach { x -> if (abs(px - x) < 34f) { coins++; pickups.remove(x) } }
-        camera = (px - 340f).coerceIn(0f, worldW - 960f)
-        if (px > 2500f) mode = 4
-    }
-
-    private fun color(c: Int) { p.color = c; p.style = Paint.Style.FILL }
-    private fun rect(c: Canvas, x: Float, y: Float, w: Float, h: Float, col: Int) { color(col); c.drawRect(x, y, x + w, y + h, p) }
-    private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, col: Int, align: Paint.Align = Paint.Align.LEFT) {
-        color(col); p.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); p.textSize = size; p.textAlign = align; c.drawText(s, x, y, p)
-    }
-
-    private fun drawWorld(c: Canvas) {
-        rect(c, 0f, 0f, 960f, 540f, Color.rgb(10, 13, 25))
-        stars.forEach { (x, y) -> rect(c, x, y, 2f, 2f, Color.rgb(105, 117, 150)) }
-        // distant ruined skyline
-        for (i in 0..12) {
-            val x = i * 105f - (camera * 0.22f % 105f)
-            rect(c, x, 220f + (i % 3) * 24f, 58f, 180f, Color.rgb(22, 28, 46))
-            rect(c, x + 12f, 198f + (i % 3) * 24f, 7f, 26f, Color.rgb(34, 43, 65))
-            rect(c, x + 35f, 240f + (i % 2) * 18f, 5f, 22f, Color.rgb(43, 47, 68))
-        }
-        // moon
-        color(Color.rgb(90, 100, 125)); c.drawCircle(790f, 105f, 43f, p)
-        color(Color.rgb(10, 13, 25)); c.drawCircle(810f, 91f, 39f, p)
-        c.save(); c.translate(-camera, 0f)
-        // ground and platforms
-        rect(c, 0f, 405f, worldW, 135f, Color.rgb(29, 32, 43))
-        rect(c, 0f, 405f, worldW, 8f, Color.rgb(93, 76, 83))
-        for (i in 0..53) {
-            val x = i * 52f
-            rect(c, x, 425f + (i % 3) * 18f, 28f, 3f, Color.rgb(48, 48, 60))
-            rect(c, x + 17f, 468f + (i % 2) * 13f, 15f, 2f, Color.rgb(56, 48, 59))
-        }
-        // floating ledges
-        listOf(430f to 320f, 890f to 285f, 1360f to 325f, 1770f to 280f, 2150f to 315f).forEach { (x, y) ->
-            rect(c, x, y, 150f, 13f, Color.rgb(65, 58, 75))
-            rect(c, x, y, 150f, 3f, Color.rgb(140, 93, 105))
-        }
-        // spikes
-        for (x in listOf(820f, 1240f, 1710f, 2130f)) {
-            for (i in 0..3) {
-                color(Color.rgb(164, 91, 104))
-                val path = android.graphics.Path().apply { moveTo(x + i * 17f, 405f); lineTo(x + 8f + i * 17f, 378f); lineTo(x + 16f + i * 17f, 405f); close() }
-                c.drawPath(path, p)
-            }
-        }
-        // checkpoint
-        rect(c, 1320f, 310f, 7f, 95f, Color.rgb(104, 67, 89))
-        color(Color.rgb(215, 115, 145)); c.drawCircle(1323f, 306f, 10f, p)
-        // coins
-        pickups.forEach { x ->
-            color(Color.rgb(245, 194, 91)); c.drawCircle(x, 365f, 9f, p)
-            color(Color.rgb(255, 228, 151)); c.drawCircle(x - 2f, 362f, 3f, p)
-        }
-        // portal
-        color(Color.rgb(85, 49, 119)); c.drawOval(RectF(2510f, 292f, 2590f, 410f), p)
-        color(Color.rgb(166, 103, 213)); p.style = Paint.Style.STROKE; p.strokeWidth = 5f; c.drawOval(RectF(2518f, 300f, 2582f, 405f), p); p.style = Paint.Style.FILL
-        // enemies
-        enemies.filter { it.alive }.forEach { e ->
-            val ex = e.x
-            rect(c, ex - 15f, 367f, 30f, 38f, if (e.hitFlash > 0f) Color.WHITE else Color.rgb(112, 55, 75))
-            rect(c, ex - 19f, 360f, 38f, 15f, Color.rgb(72, 40, 63))
-            rect(c, ex - 8f, 373f, 5f, 5f, Color.rgb(255, 91, 107))
-            rect(c, ex + 4f, 373f, 5f, 5f, Color.rgb(255, 91, 107))
-            rect(c, ex - 12f, 400f, 9f, 7f, Color.rgb(35, 29, 43)); rect(c, ex + 4f, 400f, 9f, 7f, Color.rgb(35, 29, 43))
-        }
-        // hero
-        if (invuln <= 0f || (elapsed * 12).toInt() % 2 == 0) {
-            rect(c, px - 12f, py - 35f, 24f, 35f, Color.rgb(61, 91, 117))
-            rect(c, px - 10f, py - 47f, 20f, 17f, Color.rgb(194, 169, 151))
-            rect(c, px - 13f, py - 51f, 26f, 8f, Color.rgb(28, 25, 39))
-            rect(c, px + facing * 3f, py - 41f, 4f, 4f, Color.rgb(231, 190, 128))
-            rect(c, px - 10f, py - 3f, 8f, 8f, Color.rgb(24, 25, 38)); rect(c, px + 3f, py - 3f, 8f, 8f, Color.rgb(24, 25, 38))
-            if (attackTime > 0f) {
-                color(Color.rgb(210, 218, 226)); p.strokeWidth = 5f
-                c.drawLine(px + facing * 13f, py - 24f, px + facing * 58f, py - 48f, p)
-            }
-        }
-        c.restore()
-        // subtle vignette bands
-        rect(c, 0f, 0f, 960f, 5f, Color.rgb(5, 7, 15))
-    }
-
-    private fun drawHud(c: Canvas) {
-        text(c, "SHATTERED HOLLOW", 28f, 35f, 17f, Color.rgb(203, 190, 197))
-        text(c, "◆ $coins", 28f, 62f, 17f, Color.rgb(242, 195, 103))
-        for (i in 0..2) text(c, if (i < hp) "♥" else "·", 865f + i * 25f, 38f, 24f, if (i < hp) Color.rgb(222, 91, 113) else Color.GRAY)
-        button(c, 884f, 76f, 52f, 40f, "Ⅱ")
-        // touch controls
-        button(c, 30f, 435f, 66f, 66f, "◀")
-        button(c, 108f, 435f, 66f, 66f, "▶")
-        button(c, 770f, 435f, 72f, 66f, "JUMP")
-        button(c, 860f, 435f, 72f, 66f, "HIT")
-    }
-
-    private fun button(c: Canvas, x: Float, y: Float, w: Float, h: Float, label: String) {
-        color(Color.argb(165, 35, 39, 57)); c.drawRoundRect(RectF(x, y, x + w, y + h), 10f, 10f, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = Color.rgb(119, 103, 130); c.drawRoundRect(RectF(x, y, x + w, y + h), 10f, 10f, p); p.style = Paint.Style.FILL
-        text(c, label, x + w / 2f, y + h / 2f + 7f, if (label.length > 2) 13f else 23f, Color.rgb(222, 216, 224), Paint.Align.CENTER)
-    }
-
-    private fun drawTitle(c: Canvas) {
-        color(Color.argb(190, 7, 9, 18)); c.drawRect(0f, 0f, 960f, 540f, p)
-        text(c, "SHADOWVEIL", 480f, 205f, 58f, Color.rgb(215, 193, 205), Paint.Align.CENTER)
-        text(c, "A KINGDOM LOST BENEATH THE VEIL", 480f, 246f, 16f, Color.rgb(150, 130, 151), Paint.Align.CENTER)
-        button(c, 380f, 320f, 200f, 62f, "BEGIN")
-        text(c, "MOVE  •  JUMP  •  STRIKE  •  SURVIVE", 480f, 435f, 14f, Color.rgb(129, 127, 151), Paint.Align.CENTER)
-    }
-
-    private fun drawPanel(c: Canvas, title: String, subtitle: String, action: String) {
-        color(Color.argb(205, 6, 8, 17)); c.drawRect(0f, 0f, 960f, 540f, p)
-        text(c, title, 480f, 220f, 35f, Color.rgb(218, 194, 205), Paint.Align.CENTER)
-        text(c, subtitle, 480f, 260f, 15f, Color.rgb(156, 143, 160), Paint.Align.CENTER)
-        button(c, 370f, 310f, 220f, 62f, action)
-    }
-
-    private fun reset() {
-        px = 110f; py = 350f; vx = 0f; vy = 0f; camera = 0f; hp = 3; coins = 0; checkpoint = 110f
-        enemies.clear(); enemies.addAll(listOf(Enemy(620f), Enemy(1050f), Enemy(1580f), Enemy(2050f)))
-        pickups.clear(); pickups.addAll(listOf(700f, 1160f, 1480f, 1880f, 2260f))
-        mode = 1
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val x = event.x * 960f / width
-        val y = event.y * 540f / height
+        val scale = min(width / W, height / H)
+        if (scale <= 0f) return true
+        val offsetX = (width - W * scale) / 2f
+        val offsetY = (height - H * scale) / 2f
+        fun gameX(index: Int) = ((event.getX(index) - offsetX) / scale).coerceIn(0f, W)
+        fun gameY(index: Int) = ((event.getY(index) - offsetY) / scale).coerceIn(0f, H)
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if (mode == 0 || mode == 3 || mode == 4) {
-                    if (mode == 0) reset() else reset()
-                } else if (mode == 2) mode = 1
-                else if (x > 870f && y < 130f) mode = 2
-                else if (y > 420f && x < 95f) left = true
-                else if (y > 420f && x < 190f) right = true
-                else if (y > 420f && x > 740f && x < 850f) jump = true
-                else if (y > 420f && x >= 850f) attack = true
-                else if (x < 110f) left = true else if (x < 210f) right = true
+                val index = event.actionIndex
+                val id = event.getPointerId(index)
+                val x = gameX(index)
+                val y = gameY(index)
+                when (state) {
+                    MENU, HOW_TO, SETTINGS, CREDITS, PAUSED, DEAD, WON -> handleMenuTap(x, y)
+                    PLAYING -> {
+                        if (x > 875f && y < 90f) {
+                            state = PAUSED
+                            pointers.clear()
+                            moveLeft = false
+                            moveRight = false
+                        } else {
+                            val role = touchRole(x, y)
+                            if (role != 0) {
+                                pointers[id] = role
+                                refreshMovement()
+                                if (role == JUMP) jumpQueued = true
+                                if (role == ATTACK && attackCooldown <= 0f) {
+                                    attackTimer = 0.24f
+                                    attackCooldown = 0.34f
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
-                left = false; right = false
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                val index = event.actionIndex
+                pointers.remove(event.getPointerId(index))
+                refreshMovement()
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                pointers.clear()
+                refreshMovement()
             }
         }
         return true
+    }
+
+    private fun refreshMovement() {
+        moveLeft = pointers.values.contains(LEFT)
+        moveRight = pointers.values.contains(RIGHT)
     }
 }
