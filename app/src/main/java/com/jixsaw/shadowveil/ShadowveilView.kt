@@ -451,10 +451,40 @@ class ShadowveilView(context: Context) : View(context) {
         polygon(canvas,floatArrayOf(-13f,341f,9f,338f,16f,357f,8f,376f,-11f,376f,-18f,354f),trim)
         line(canvas,-8f,344f,0f,369f,rgb(31,28,39),3f); line(canvas,7f,344f,0f,369f,rgb(31,28,39),3f)
         rect(canvas,-16f,378f,31f,5f,rgb(27,24,33)); circle(canvas,1f,380f,3f,trim)
-        circle(canvas,-19f,345f,10f,trim); line(canvas,17f,347f,25f+stride*0.25f,371f,body,9f)
-        if(e.kind==1){ line(canvas,24f,366f,36f,378f,rgb(37,44,55),6f); line(canvas,36f,378f,47f,370f,trim,3f); line(canvas,28f,357f,44f,357f,trim,3f) }
-        else if(e.kind==2){ line(canvas,23f,360f,39f,374f,body,7f); polygon(canvas,floatArrayOf(36f,373f,55f,366f,48f,380f,34f,381f),trim) }
-        else { line(canvas,24f,361f,39f,378f,body,8f); line(canvas,38f,378f,55f,378f,trim,3f) }
+        circle(canvas,-19f,345f,10f,trim)
+        val attacking = e.attackFlash > 0f
+        val attackPhase = if (attacking) (1f - e.attackFlash / 0.82f).coerceIn(0f, 1f) else 0f
+        if (e.kind == 1) {
+            // Archer visibly raises and draws its bow before releasing a bolt.
+            val draw = if (attacking) 12f * kotlin.math.sin(attackPhase * Math.PI.toFloat()).coerceAtLeast(0f) else 0f
+            line(canvas,17f,347f,28f,362f,body,9f)
+            line(canvas,28f,362f,43f,365f+draw,body,6f)
+            line(canvas,43f,345f,43f,385f,trim,3f)
+            line(canvas,43f,345f,54f,365f,trim,2f)
+            line(canvas,54f,365f,43f,385f,trim,2f)
+            line(canvas,31f,365f,55f-draw,365f, rgb(207,190,171),2f)
+        } else if (e.kind == 2) {
+            // Assassin winds the hooked blade back, then cuts across the player.
+            val reach = if (attacking) 23f + attackPhase * 20f else 0f
+            line(canvas,17f,347f,27f,360f,body,9f)
+            line(canvas,27f,360f,42f+reach,365f-attackPhase*13f,body,7f)
+            polygon(canvas,floatArrayOf(39f+reach,359f-attackPhase*13f,62f+reach,350f-attackPhase*13f,53f+reach,372f,38f+reach,372f),trim)
+            if (attacking) {
+                c(Color.argb(165,220,95,133)); paint.style=Paint.Style.STROKE; paint.strokeWidth=3f
+                canvas.drawArc(RectF(22f,326f,91f,397f),205f-attackPhase*75f,85f,false,paint); paint.style=Paint.Style.FILL
+            }
+        } else {
+            // Melee/heavy monsters raise a visible blade and sweep it forward.
+            val lift = if (attacking) 28f * kotlin.math.sin(attackPhase * Math.PI.toFloat()).coerceAtLeast(0f) else 0f
+            line(canvas,17f,347f,27f,360f,body,9f)
+            line(canvas,27f,360f,39f+lift,374f-lift,body,8f)
+            line(canvas,39f+lift,374f-lift,59f+lift,378f-lift,trim,4f)
+            line(canvas,59f+lift,378f-lift,70f+lift,368f-lift, rgb(207,197,201),3f)
+            if (attacking) {
+                c(Color.argb(190,218,222,239)); paint.style=Paint.Style.STROKE; paint.strokeWidth=3.5f
+                canvas.drawArc(RectF(22f,320f,100f,404f),205f-attackPhase*80f,90f,false,paint); paint.style=Paint.Style.FILL
+            }
+        }
         polygon(canvas,floatArrayOf(-17f,334f,-12f,309f,2f,302f,19f,315f,17f,337f,0f,345f),if(e.kind==2) rgb(39,25,38) else rgb(49,45,57))
         polygon(canvas,floatArrayOf(-9f,318f,4f,312f,14f,320f,10f,331f,-6f,332f),rgb(17,17,25))
         rect(canvas,3f,320f,8f,3f,if(e.hitFlash>0f) Color.WHITE else trim)
@@ -758,6 +788,7 @@ class ShadowveilView(context: Context) : View(context) {
             val distance = abs(enemy.x - playerX)
             enemy.cooldown = max(0f, enemy.cooldown - dt)
             if (enemy.kind == 1 && distance < 430f && distance > 150f && enemy.cooldown <= 0f) {
+                enemy.attackFlash = 0.52f
                 projectiles.add(Projectile(enemy.x, 350f, if (playerX < enemy.x) -245f else 245f, 0f))
                 enemy.cooldown = 1.65f
             }
@@ -765,10 +796,20 @@ class ShadowveilView(context: Context) : View(context) {
             if (enemy.boss && enemy.cooldown <= 0f) {
                 val dir = if (playerX < enemy.x) -1f else 1f
                 when (currentLevel) {
-                    0 -> if (distance < 520f && distance > 150f) projectiles.add(Projectile(enemy.x, 340f, dir * 315f, -35f))
-                    1 -> if (distance < 620f) projectiles.add(Projectile(enemy.x, FLOOR - 22f, dir * 285f, 0f))
-                    2 -> if (distance < 650f) for (offset in listOf(-78f, 0f, 78f)) projectiles.add(Projectile(playerX + offset, 210f, 0f, 260f))
+                    0 -> if (distance < 520f && distance > 150f) {
+                        enemy.attackFlash = 0.62f
+                        projectiles.add(Projectile(enemy.x, 340f, dir * 315f, -35f))
+                    }
+                    1 -> if (distance < 620f) {
+                        enemy.attackFlash = 0.82f
+                        projectiles.add(Projectile(enemy.x, FLOOR - 22f, dir * 285f, 0f))
+                    }
+                    2 -> if (distance < 650f) {
+                        enemy.attackFlash = 0.72f
+                        for (offset in listOf(-78f, 0f, 78f)) projectiles.add(Projectile(playerX + offset, 210f, 0f, 260f))
+                    }
                     else -> if (distance < 560f) {
+                        enemy.attackFlash = 0.68f
                         projectiles.add(Projectile(enemy.x, 300f, dir * 330f, -100f))
                         projectiles.add(Projectile(enemy.x, 350f, dir * 330f, 0f))
                         projectiles.add(Projectile(enemy.x, 400f, dir * 330f, 100f))
@@ -778,7 +819,7 @@ class ShadowveilView(context: Context) : View(context) {
             }
             if (distance < 310f) {
                 enemy.direction = if (playerX < enemy.x) -1 else 1
-                if (distance < 145f && enemy.attackFlash <= 0f) enemy.attackFlash = 0.72f
+                if (distance < 145f && enemy.attackFlash <= 0f) enemy.attackFlash = if (enemy.boss) 0.82f else 0.72f
                 if (enemy.attackFlash > 0f) {
                     enemy.attackFlash = max(0f, enemy.attackFlash - dt)
                     if (enemy.attackFlash < 0.28f) enemy.x += enemy.direction * 92f * dt
