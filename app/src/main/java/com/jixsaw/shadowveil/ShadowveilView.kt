@@ -45,6 +45,8 @@ class ShadowveilView(context: Context) : View(context) {
     private var currentLevel = 0
     private var unlockedLevel = 0
     private val levelNames = listOf("SHATTERED HOLLOW", "WRAITHWOOD", "ELDERGROVE", "THE FORGOTTEN SHRINE")
+    private val bossNames = listOf("THE HOLLOW WARDEN", "THE ROOTBOUND COLOSSUS", "THE PALE MATRIARCH", "THE ONI SHOGUN")
+    private val bossMaxHp = listOf(22, 26, 30, 34)
     private var previousFrame = 0L
     private var elapsed = 0f
     private var camera = 0f
@@ -128,8 +130,8 @@ class ShadowveilView(context: Context) : View(context) {
             SETTINGS -> drawSettings(canvas)
             CREDITS -> drawInfoPanel(canvas, "THE MAKING OF SHADOWVEIL", listOf("A DARK-FANTASY SIDE-SCROLLER", "BUILT WITH KOTLIN AND ANDROID CANVAS", "NO GAME ENGINE REQUIRED", "ART AND CODE: JIXSAW"), "BACK")
             PAUSED -> drawPauseMenu(canvas)
-            DEAD -> drawEndPanel(canvas, "YOU HAVE FALLEN", "The Hollow has claimed another soul.", "RETRY")
-            WON -> drawEndPanel(canvas, "THE VEIL IS BROKEN", "The Shattered Hollow is behind you.", "PLAY AGAIN")
+            DEAD -> drawEndPanel(canvas, "YOU HAVE FALLEN", "The darkness has claimed another soul.", "RETRY")
+            WON -> drawEndPanel(canvas, "THE VEIL IS BROKEN", "${levelNames[currentLevel]} is behind you.", "PLAY AGAIN")
         }
         canvas.restore()
         postInvalidateOnAnimation()
@@ -366,11 +368,72 @@ class ShadowveilView(context: Context) : View(context) {
         line(canvas, 5918f, 407f, 5978f, 301f, rgb(139, 96, 182), 3f)
         line(canvas, 5977f, 407f, 5920f, 302f, rgb(139, 96, 182), 2f)
         // Enemy patrols.
-        enemies.filter { it.alive }.forEach { if (it.boss) drawWraith(canvas, it) else drawHumanEnemy(canvas, it) }
+        enemies.filter { it.alive }.forEach { if (it.boss) drawLevelBoss(canvas, it) else drawHumanEnemy(canvas, it) }
         projectiles.forEach { shot ->
             circle(canvas,shot.x,shot.y,11f,Color.argb(65,245,70,110))
             circle(canvas,shot.x,shot.y,5f,rgb(244,92,125))
         }
+        canvas.restore()
+    }
+
+    private fun drawLevelBoss(canvas: Canvas, e: Enemy) {
+        when (currentLevel) {
+            0 -> drawWraith(canvas, e)
+            1 -> drawRootboundBoss(canvas, e)
+            2 -> drawMatriarchBoss(canvas, e)
+            else -> drawOniBoss(canvas, e)
+        }
+    }
+
+    private fun drawRootboundBoss(canvas: Canvas, e: Enemy) {
+        val x=e.x; val pulse=kotlin.math.sin(elapsed*3f)*4f
+        canvas.save(); canvas.translate(x,0f)
+        c(Color.argb(120,0,0,0)); canvas.drawOval(RectF(-62f,410f,62f,420f),paint)
+        line(canvas,-25f,365f,-49f,405f,rgb(67,57,48),18f); line(canvas,28f,365f,51f,405f,rgb(67,57,48),18f)
+        polygon(canvas,floatArrayOf(-48f,350f,-36f,318f,-20f,300f,18f,298f,42f,325f,49f,375f,20f,394f,-34f,389f),rgb(65,70,52))
+        polygon(canvas,floatArrayOf(-31f,333f,-20f,309f,9f,307f,30f,331f,22f,370f,-22f,374f),rgb(91,83,58))
+        line(canvas,-26f,330f,-51f,286f,rgb(83,69,48),10f); line(canvas,-51f,286f,-66f,268f,rgb(83,69,48),6f)
+        line(canvas,27f,330f,52f,282f,rgb(83,69,48),10f); line(canvas,52f,282f,72f,261f,rgb(83,69,48),6f)
+        line(canvas,-8f,312f,-19f,275f,rgb(91,74,49),7f); line(canvas,12f,311f,25f,270f,rgb(91,74,49),7f)
+        circle(canvas,0f,350f+pulse,15f,rgb(29,110,83)); circle(canvas,0f,350f+pulse,7f,rgb(119,255,177))
+        circle(canvas,-14f,326f,4f,rgb(137,255,174)); circle(canvas,15f,326f,4f,rgb(137,255,174))
+        for(i in 0..4) line(canvas,-30f+i*14f,378f,-25f+i*14f,394f,rgb(39,52,43),3f)
+        canvas.restore()
+    }
+
+    private fun drawMatriarchBoss(canvas: Canvas, e: Enemy) {
+        val x=e.x; val hover=kotlin.math.sin(elapsed*3.2f)*9f
+        canvas.save(); canvas.translate(x,hover)
+        c(Color.argb(100,0,0,0)); canvas.drawOval(RectF(-52f,414f,52f,422f),paint)
+        for(side in listOf(-1f,1f)) {
+            line(canvas,side*20f,350f,side*48f,377f,rgb(72,49,83),9f)
+            line(canvas,side*48f,377f,side*67f,406f,rgb(120,85,137),5f)
+            line(canvas,side*17f,365f,side*45f,400f,rgb(72,49,83),7f)
+            polygon(canvas,floatArrayOf(side*44f,398f,side*79f,409f,side*53f,414f),rgb(202,164,211))
+        }
+        polygon(canvas,floatArrayOf(-30f,355f,-40f,320f,-22f,298f,0f,290f,24f,301f,40f,326f,28f,367f,0f,385f),rgb(59,42,76))
+        polygon(canvas,floatArrayOf(-21f,323f,-15f,304f,0f,299f,16f,306f,23f,327f,9f,348f,-12f,346f),rgb(128,82,132))
+        polygon(canvas,floatArrayOf(-26f,308f,-45f,275f,-18f,289f,0f,262f,18f,289f,44f,273f,25f,312f),rgb(84,55,105))
+        circle(canvas,-8f,322f,4f,rgb(255,193,102)); circle(canvas,9f,322f,4f,rgb(255,193,102))
+        polygon(canvas,floatArrayOf(-13f,340f,0f,350f,14f,340f,7f,360f,-7f,360f),rgb(35,24,43))
+        for(i in 0..3) line(canvas,-25f+i*16f,365f,-18f+i*16f,390f,rgb(161,120,173),3f)
+        canvas.restore()
+    }
+
+    private fun drawOniBoss(canvas: Canvas, e: Enemy) {
+        val x=e.x; val swing=if(e.attackFlash>0f) kotlin.math.sin(elapsed*24f)*16f else 0f
+        canvas.save(); canvas.translate(x,0f)
+        c(Color.argb(120,0,0,0)); canvas.drawOval(RectF(-48f,410f,51f,420f),paint)
+        line(canvas,-18f,365f,-25f,405f,rgb(54,39,43),15f); line(canvas,18f,365f,28f,405f,rgb(54,39,43),15f)
+        polygon(canvas,floatArrayOf(-34f,325f,-28f,304f,27f,304f,39f,339f,29f,382f,-29f,382f),rgb(60,43,49))
+        polygon(canvas,floatArrayOf(-27f,318f,-19f,309f,20f,309f,29f,338f,19f,365f,-20f,365f),rgb(109,67,65))
+        for(i in 0..3) line(canvas,-23f+i*14f,323f,-19f+i*14f,365f,rgb(42,34,43),4f)
+        polygon(canvas,floatArrayOf(-24f,309f,-35f,282f,-13f,294f,-8f,268f,8f,268f,15f,294f,34f,278f,25f,311f),rgb(74,55,65))
+        polygon(canvas,floatArrayOf(-17f,310f,-12f,293f,12f,293f,20f,313f,14f,337f,-15f,337f),rgb(38,31,41))
+        circle(canvas,-8f,318f,4f,rgb(255,83,78)); circle(canvas,9f,318f,4f,rgb(255,83,78))
+        line(canvas,24f,337f,42f,365f,rgb(70,49,54),11f); line(canvas,40f,365f,82f,378f+swing,rgb(94,76,81),7f)
+        polygon(canvas,floatArrayOf(76f,371f,116f,380f,76f,389f),rgb(184,170,174))
+        line(canvas,-25f,338f,-45f,370f,rgb(64,45,51),10f)
         canvas.restore()
     }
 
@@ -491,7 +554,7 @@ class ShadowveilView(context: Context) : View(context) {
         enemies.firstOrNull { it.boss && it.alive }?.let { boss ->
             roundRect(canvas,330f,18f,300f,12f,5f,rgb(44,28,39))
             roundRect(canvas,330f,18f,300f*(boss.hp/22f).coerceIn(0f,1f),12f,5f,rgb(190,54,91))
-            label(canvas,"THE HOLLOW WARDEN",480f,14f,10f,rgb(221,174,188),Paint.Align.CENTER)
+            label(canvas,bossNames[currentLevel],480f,14f,10f,rgb(221,174,188),Paint.Align.CENTER)
         }
         for (i in 0 until 5) {
             val col = if (i < health) rgb(207, 76, 105) else rgb(61, 53, 67)
@@ -570,7 +633,7 @@ class ShadowveilView(context: Context) : View(context) {
 
     private fun drawEndPanel(canvas: Canvas, title: String, subtitle: String, action: String) {
         panel(canvas, title, subtitle, if (state == WON && currentLevel < levelNames.lastIndex) "NEXT LEVEL" else action, "MAIN MENU")
-        label(canvas, if (state == WON) "LEVEL ${currentLevel+1} CLEARED  -  SOULS  $souls" else "SOULS COLLECTED  " + souls, 480f, 389f, 12f, rgb(207, 173, 126), Paint.Align.CENTER, false)
+        label(canvas, if (state == WON) "${bossNames[currentLevel]} DEFEATED  -  SOULS  $souls" else "SOULS COLLECTED  " + souls, 480f, 389f, 12f, rgb(207, 173, 126), Paint.Align.CENTER, false)
     }
 
     private fun drawInfoPanel(canvas: Canvas, title: String, lines: List<String>, action: String) {
@@ -611,7 +674,8 @@ class ShadowveilView(context: Context) : View(context) {
         shake = 0f
         enemies.clear()
         hitThisSwing.clear()
-        enemies.addAll(listOf(Enemy(620f,620f,kind=0), Enemy(1080f,1080f,kind=1), Enemy(1510f,1510f,kind=2), Enemy(1940f,1940f,kind=0), Enemy(2390f,2390f,kind=3), Enemy(2820f,2820f,kind=1), Enemy(3370f,3370f,kind=2), Enemy(3790f,3790f,kind=0), Enemy(4210f,4210f,kind=3), Enemy(4650f,4650f,kind=1), Enemy(5080f,5080f,kind=2), Enemy(5480f,5480f,kind=0), Enemy(5740f,5740f,hp=22,kind=4,boss=true)))
+        enemies.addAll(listOf(Enemy(620f,620f,kind=0), Enemy(1080f,1080f,kind=1), Enemy(1510f,1510f,kind=2), Enemy(1940f,1940f,kind=0), Enemy(2390f,2390f,kind=3), Enemy(2820f,2820f,kind=1), Enemy(3370f,3370f,kind=2), Enemy(3790f,3790f,kind=0), Enemy(4210f,4210f,kind=3), Enemy(4650f,4650f,kind=1), Enemy(5080f,5080f,kind=2), Enemy(5480f,5480f,kind=0), Enemy(5740f,5740f,hp=bossMaxHp[currentLevel],kind=4,boss=true)))
+        projectiles.clear()
         pickups.clear()
         listOf(430f,730f,1050f,1450f,1760f,2140f,2470f,2890f,3300f,3650f,4020f,4410f,4820f,5260f).forEach { pickups.add(Pickup(it)) }
         pointers.clear()
@@ -698,9 +762,19 @@ class ShadowveilView(context: Context) : View(context) {
                 enemy.cooldown = 1.65f
             }
             if (enemy.kind == 2 && distance < 280f && enemy.cooldown <= 0f) { enemy.attackFlash = 0.58f; enemy.cooldown = 1.35f }
-            if (enemy.boss && distance < 520f && distance > 180f && enemy.cooldown <= 0f) {
-                projectiles.add(Projectile(enemy.x,340f,if(playerX<enemy.x) -315f else 315f,-35f))
-                enemy.cooldown=1.25f
+            if (enemy.boss && enemy.cooldown <= 0f) {
+                val dir = if (playerX < enemy.x) -1f else 1f
+                when (currentLevel) {
+                    0 -> if (distance < 520f && distance > 150f) projectiles.add(Projectile(enemy.x, 340f, dir * 315f, -35f))
+                    1 -> projectiles.add(Projectile(enemy.x, FLOOR - 22f, dir * 285f, 0f))
+                    2 -> for (offset in listOf(-78f, 0f, 78f)) projectiles.add(Projectile(playerX + offset, 210f, 0f, 260f))
+                    else -> {
+                        projectiles.add(Projectile(enemy.x, 300f, dir * 330f, -100f))
+                        projectiles.add(Projectile(enemy.x, 350f, dir * 330f, 0f))
+                        projectiles.add(Projectile(enemy.x, 400f, dir * 330f, 100f))
+                    }
+                }
+                enemy.cooldown = when (currentLevel) { 0 -> 1.35f; 1 -> 1.8f; 2 -> 2.0f; else -> 1.45f }
             }
             if (distance < 310f) {
                 enemy.direction = if (playerX < enemy.x) -1 else 1
@@ -717,7 +791,7 @@ class ShadowveilView(context: Context) : View(context) {
         }
         projectiles.forEach { shot ->
             shot.x += shot.vx * dt; shot.y += shot.vy * dt
-            if (abs(shot.x-playerX)<27f && abs(shot.y-(playerY-42f))<38f && hurtTimer<=0f) { damagePlayer(1); shot.alive=false }
+            if (abs(shot.x-playerX)<31f && abs(shot.y-(playerY-42f))<46f && hurtTimer<=0f) { damagePlayer(1); shot.alive=false }
             if (shot.x < camera-80f || shot.x > camera+W+80f) shot.alive=false
         }
         projectiles.removeAll { !it.alive }
