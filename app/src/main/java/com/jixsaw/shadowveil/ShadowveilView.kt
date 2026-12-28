@@ -800,7 +800,7 @@ class ShadowveilView(context: Context) : View(context) {
             souls += 1
         }
         camera = (playerX - 330f).coerceIn(0f, WORLD - W)
-        if (playerX >= 6040f && enemies.none { it.boss && it.alive }) { unlockedLevel = max(unlockedLevel, currentLevel); state = WON }
+        if (playerX >= 6040f && enemies.none { it.boss && it.alive }) { unlockedLevel = max(unlockedLevel, min(currentLevel + 1, levelNames.lastIndex)); state = WON }
     }
 
     private fun retryFromCheckpoint() {
