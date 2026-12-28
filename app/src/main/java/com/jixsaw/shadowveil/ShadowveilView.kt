@@ -1,7 +1,9 @@
 package com.jixsaw.shadowveil
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
@@ -35,7 +37,8 @@ class ShadowveilView(context: Context) : View(context) {
         private const val ATTACK = 4
     }
 
-    private val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+    private val paint = Paint().apply { isAntiAlias = false; isFilterBitmap = false; style = Paint.Style.FILL }
+    private val knightBitmap by lazy { BitmapFactory.decodeStream(context.assets.open("knight.webp")) }
     private val smooth = Paint(Paint.ANTI_ALIAS_FLAG)
     private val random = Random(79)
     private var state = MENU
@@ -405,54 +408,32 @@ class ShadowveilView(context: Context) : View(context) {
         if (hurtTimer <= 0f || (elapsed * 14f).toInt() % 2 == 0) {
             val x = playerX
             val y = playerY
-            val cape = if (moveLeft || moveRight) kotlin.math.sin(elapsed * 12f) * 4f else 0f
-            c(Color.argb(90,0,0,0)); canvas.drawOval(RectF(x-18f,y-5f,x+18f,y+2f),paint)
-            // Trailing cloak.
-            polygon(canvas, floatArrayOf(x - facing * 8f, y - 42f, x - facing * 24f, y - 31f + cape, x - facing * 28f, y - 7f, x - facing * 11f, y - 15f), rgb(69, 36, 57))
-            // Boots and greaves.
-            rect(canvas, x - 13f, y - 13f, 10f, 12f, rgb(30, 31, 43))
-            rect(canvas, x + 3f, y - 13f, 10f, 12f, rgb(30, 31, 43))
-            rect(canvas, x - 12f, y - 5f, 11f, 4f, rgb(102, 78, 83))
-            rect(canvas, x + 3f, y - 5f, 11f, 4f, rgb(102, 78, 83))
-            // Armoured body.
-            polygon(canvas, floatArrayOf(x - 12f, y - 43f, x + 12f, y - 43f, x + 15f, y - 17f, x + 8f, y - 12f, x - 9f, y - 12f, x - 15f, y - 18f), rgb(64, 76, 91))
-            rect(canvas, x - 9f, y - 37f, 18f, 5f, rgb(105, 116, 127))
-            rect(canvas, x - 3f, y - 31f, 6f, 14f, rgb(40, 47, 63))
-            line(canvas,x-8f,y-34f,x-8f,y-19f,rgb(139,149,158),2f)
-            line(canvas,x+8f,y-34f,x+8f,y-19f,rgb(28,34,48),2f)
-            polygon(canvas,floatArrayOf(x-10f,y-38f,x,y-34f,x+10f,y-38f,x+7f,y-31f,x-7f,y-31f),rgb(84,92,109))
-            // Shoulder plates.
-            rect(canvas, x - 17f, y - 42f, 9f, 9f, rgb(100, 107, 119))
-            rect(canvas, x + 8f, y - 42f, 9f, 9f, rgb(100, 107, 119))
-            line(canvas,x-16f,y-42f,x-9f,y-42f,rgb(174,169,170),2f)
-            line(canvas,x+9f,y-42f,x+16f,y-42f,rgb(174,169,170),2f)
-            rect(canvas,x-14f,y-27f,5f,8f,rgb(87,96,111))
-            rect(canvas,x+9f,y-27f,5f,8f,rgb(87,96,111))
-            // Hood and face shadow.
-            polygon(canvas, floatArrayOf(x - 14f, y - 48f, x - 8f, y - 61f, x + 7f, y - 62f, x + 15f, y - 49f, x + 12f, y - 36f, x - 12f, y - 36f), rgb(42, 37, 53))
-            rect(canvas, x - 8f, y - 49f, 16f, 10f, rgb(19, 21, 32))
-            rect(canvas, x + facing * 3f, y - 46f, 5f, 3f, rgb(230, 178, 123))
-            // Hood rim and crest.
-            line(canvas, x - 13f, y - 49f, x + 13f, y - 49f, rgb(139, 111, 121), 2f)
-            rect(canvas, x - 2f, y - 64f, 4f, 6f, rgb(129, 74, 94))
-            // The sword stays visible in the knight's hand; an attack drives it through a full arc.
-            val swing = if (attackTimer > 0f) (1f - attackTimer / 0.42f).coerceIn(0f,1f) else 0f
-            val handX = x + facing * 11f
-            val handY = y - 30f
-            val angle = if (attackTimer > 0f) (-72f + swing * 145f) else -48f
-            val radians = Math.toRadians(angle.toDouble())
-            val bladeLength = 43f
-            val tipX = handX + facing * (kotlin.math.cos(radians).toFloat() * bladeLength)
-            val tipY = handY + kotlin.math.sin(radians).toFloat() * bladeLength
-            line(canvas,handX,handY,handX+facing*7f,handY+5f,rgb(119,77,60),5f)
-            line(canvas,handX+facing*3f,handY,handX+facing*3f,handY+9f,rgb(190,157,116),2f)
-            line(canvas,handX+facing*5f,handY,tipX,tipY,rgb(194,207,218),5f)
-            line(canvas,handX+facing*5f,handY-1f,tipX,tipY,rgb(239,245,248),2f)
-            line(canvas,tipX,tipY,tipX-facing*5f,tipY+4f,rgb(111,125,142),2f)
+            val bitmap = knightBitmap
+            if (bitmap != null) {
+                val frame = when {
+                    attackTimer > 0f -> 6
+                    !grounded -> 5
+                    moveLeft || moveRight -> 1 + ((elapsed * 10f).toInt() % 4)
+                    else -> 0
+                }
+                val source = Rect(frame * 64, 0, (frame + 1) * 64, 64)
+                val bob = if (grounded && !moveLeft && !moveRight) kotlin.math.sin(elapsed * 2.8f) * 1.5f else 0f
+                val destination = RectF(x - 43f, y - 91f + bob, x + 43f, y + 3f + bob)
+                canvas.save()
+                if (facing < 0) canvas.scale(-1f, 1f, x, y)
+                canvas.drawBitmap(bitmap, source, destination, paint)
+                canvas.restore()
+            }
+            c(Color.argb(90, 0, 0, 0))
+            canvas.drawOval(RectF(x - 22f, y - 5f, x + 22f, y + 2f), paint)
             if (attackTimer > 0f) {
-                c(Color.argb(150,205,220,238)); paint.style=Paint.Style.STROKE; paint.strokeWidth=3f
-                canvas.drawArc(RectF(x-58f,y-94f,x+58f,y+12f),if(facing>0) 205f else -25f,if(swing<0.5f) 85f else 115f,false,paint)
-                paint.style=Paint.Style.FILL
+                val swing = (1f - attackTimer / 0.42f).coerceIn(0f, 1f)
+                c(Color.argb(175, 211, 224, 246))
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 3.5f
+                canvas.drawArc(RectF(x - 62f, y - 105f, x + 62f, y + 18f),
+                    if (facing > 0) 205f else -25f, 90f + swing * 40f, false, paint)
+                paint.style = Paint.Style.FILL
             }
         }
         canvas.restore()
