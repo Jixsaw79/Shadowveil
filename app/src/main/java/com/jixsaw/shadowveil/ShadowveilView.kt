@@ -20,7 +20,7 @@ class ShadowveilView(context: Context) : View(context) {
     companion object {
         private const val W = 960f
         private const val H = 540f
-        private const val WORLD = 3600f
+        private const val WORLD = 6200f
         private const val FLOOR = 430f
         private const val MENU = 0
         private const val PLAYING = 1
@@ -73,9 +73,9 @@ class ShadowveilView(context: Context) : View(context) {
     private val platforms = listOf(
         Platform(520f, 352f, 150f), Platform(920f, 315f, 155f),
         Platform(1330f, 350f, 170f), Platform(1850f, 310f, 170f),
-        Platform(2310f, 350f, 170f), Platform(2780f, 315f, 170f)
+        Platform(2310f,350f,170f), Platform(2780f,315f,170f), Platform(3220f,345f,180f), Platform(3650f,300f,170f), Platform(4070f,340f,190f), Platform(4510f,292f,180f), Platform(4930f,335f,190f), Platform(5350f,300f,170f)
     )
-    private val spikes = listOf(790f, 1120f, 1640f, 2160f, 2630f, 3100f)
+    private val spikes = listOf(790f,1120f,1640f,2160f,2630f,3100f,3520f,3900f,4380f,4770f,5200f,5520f)
     private val enemies = mutableListOf<Enemy>()
     private val hitThisSwing = mutableSetOf<Float>()
     private val pickups = mutableListOf<Pickup>()
@@ -83,8 +83,10 @@ class ShadowveilView(context: Context) : View(context) {
     private data class Platform(val x: Float, val top: Float, val width: Float)
     private data class Enemy(
         var x: Float, val home: Float, var hp: Int = 3, var direction: Int = -1,
-        var alive: Boolean = true, var hitFlash: Float = 0f, var attackFlash: Float = 0f
+        var alive: Boolean = true, var hitFlash: Float = 0f, var attackFlash: Float = 0f, val kind: Int = 0, val boss: Boolean = false, var cooldown: Float = 0.8f
     )
+    private data class Projectile(var x: Float, var y: Float, var vx: Float, var vy: Float, var alive: Boolean = true)
+    private val projectiles = mutableListOf<Projectile>()
     private data class Pickup(val x: Float, var taken: Boolean = false)
 
     init {
@@ -561,9 +563,9 @@ class ShadowveilView(context: Context) : View(context) {
         shake = 0f
         enemies.clear()
         hitThisSwing.clear()
-        enemies.addAll(listOf(Enemy(650f, 650f), Enemy(1220f, 1220f), Enemy(1990f, 1990f), Enemy(2600f, 2600f), Enemy(3160f, 3160f)))
+        enemies.addAll(listOf(Enemy(620f,620f,kind=0), Enemy(1080f,1080f,kind=1), Enemy(1510f,1510f,kind=2), Enemy(1940f,1940f,kind=0), Enemy(2390f,2390f,kind=3), Enemy(2820f,2820f,kind=1), Enemy(3370f,3370f,kind=2), Enemy(3790f,3790f,kind=0), Enemy(4210f,4210f,kind=3), Enemy(4650f,4650f,kind=1), Enemy(5080f,5080f,kind=2), Enemy(5480f,5480f,kind=0), Enemy(5740f,5740f,hp=22,kind=4,boss=true)))
         pickups.clear()
-        listOf(430f, 730f, 1050f, 1450f, 1760f, 2140f, 2470f, 2890f, 3300f).forEach { pickups.add(Pickup(it)) }
+        listOf(430f,730f,1050f,1450f,1760f,2140f,2470f,2890f,3300f,3650f,4020f,4410f,4820f,5260f).forEach { pickups.add(Pickup(it)) }
         pointers.clear()
         moveLeft = false
         moveRight = false
@@ -655,7 +657,7 @@ class ShadowveilView(context: Context) : View(context) {
             souls += 1
         }
         camera = (playerX - 330f).coerceIn(0f, WORLD - W)
-        if (playerX >= 3470f) { unlockedLevel = max(unlockedLevel, currentLevel); state = WON }
+        if (playerX >= 6040f && enemies.none { it.boss && it.alive }) { unlockedLevel = max(unlockedLevel, currentLevel); state = WON }
     }
 
     private fun retryFromCheckpoint() {
