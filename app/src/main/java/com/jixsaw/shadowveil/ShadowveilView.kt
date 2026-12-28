@@ -355,39 +355,48 @@ class ShadowveilView(context: Context) : View(context) {
 
     private fun drawWraith(canvas: Canvas, enemy: Enemy) {
         val x = enemy.x
-        val bob = kotlin.math.sin(elapsed * 3.2f + enemy.home) * 4f
-        val eye = if (enemy.hitFlash > 0f) rgb(255,235,225) else when(currentLevel) { 1 -> rgb(91,235,194); 2 -> rgb(236,146,255); 3 -> rgb(255,183,117); else -> rgb(244,81,111) }
-        c(Color.argb(75,0,0,0)); canvas.drawOval(RectF(x-20f,405f+bob,x+20f,411f+bob),paint)
-        // Wispy aura.
-        for (i in 3 downTo 1) circle(canvas, x, 377f + bob, 19f + i * 7f, Color.argb(7, 126, 54, 91))
-        // Ragged spectral mantle.
-        polygon(canvas, floatArrayOf(
-            x - 18f, 364f + bob, x - 25f, 391f + bob, x - 17f, 401f + bob,
-            x - 12f, 392f + bob, x - 4f, 406f + bob, x + 3f, 393f + bob,
-            x + 12f, 404f + bob, x + 22f, 390f + bob, x + 19f, 364f + bob
-        ), if (enemy.hitFlash > 0f) rgb(206, 190, 200) else rgb(57, 37, 58))
-        // Hood and skull.
-        circle(canvas, x, 363f + bob, 18f, rgb(78, 54, 73))
-        polygon(canvas, floatArrayOf(x - 15f, 359f + bob, x - 12f, 344f + bob, x - 4f, 337f + bob, x + 8f, 340f + bob, x + 16f, 354f + bob, x + 12f, 368f + bob, x - 12f, 369f + bob), rgb(112, 89, 99))
-        polygon(canvas, floatArrayOf(x - 10f, 354f + bob, x - 4f, 346f + bob, x + 6f, 347f + bob, x + 11f, 357f + bob, x + 6f, 368f + bob, x - 7f, 368f + bob), rgb(28, 24, 36))
-        // Horns.
-        polygon(canvas, floatArrayOf(x - 12f, 350f + bob, x - 23f, 332f + bob, x - 17f, 355f + bob), rgb(88, 67, 81))
-        polygon(canvas, floatArrayOf(x + 11f, 350f + bob, x + 23f, 331f + bob, x + 18f, 356f + bob), rgb(88, 67, 81))
-        polygon(canvas,floatArrayOf(x-9f,355f+bob,x-3f,351f+bob,x+10f,354f+bob,x+7f,359f+bob),rgb(48,36,52))
-        // Eyes, nose and teeth.
-        rect(canvas, x - 9f, 356f + bob, 6f, 3f, eye)
-        rect(canvas, x + 4f, 356f + bob, 6f, 3f, eye)
-        polygon(canvas, floatArrayOf(x - 2f, 361f + bob, x + 2f, 361f + bob, x, 366f + bob), rgb(12, 11, 22))
-        line(canvas, x - 5f, 370f + bob, x + 5f, 370f + bob, rgb(186, 139, 151), 1f)
-        line(canvas,x-8f,380f+bob,x+7f,380f+bob,rgb(104,76,100),2f)
-        line(canvas,x-7f,386f+bob,x+6f,386f+bob,rgb(91,66,91),2f)
-        // Long spectral claws.
-        line(canvas, x - 16f, 374f + bob, x - 27f, 387f + bob, rgb(119, 91, 113), 3f)
-        line(canvas, x + 16f, 374f + bob, x + 27f, 387f + bob, rgb(119, 91, 113), 3f)
-        // Health pips.
-        if (enemy.hp < 3) {
-            for (i in 0 until enemy.hp) rect(canvas, x - 10f + i * 8f, 326f + bob, 5f, 3f, rgb(229, 105, 130))
+        val phase = elapsed * 8.5f + enemy.home * 0.01f
+        val stride = kotlin.math.sin(phase) * 7f
+        val bodyBob = kotlin.math.abs(kotlin.math.sin(phase)) * 4f
+        val lunge = if (enemy.attackFlash > 0f) 13f else 0f
+        val eye = if (enemy.hitFlash > 0f) rgb(255,245,235) else rgb(174,91,255)
+        val facingDir = if (enemy.direction == 0) -1 else enemy.direction
+        canvas.save()
+        canvas.translate(x, 0f)
+        canvas.scale(facingDir.toFloat(), 1f)
+        // Ground shadow and a large, low predator silhouette.
+        c(Color.argb(115,0,0,0)); canvas.drawOval(RectF(-45f,408f,48f,417f),paint)
+        for (i in 0..3) {
+            val bx = -27f + i * 17f
+            polygon(canvas,floatArrayOf(bx-9f,340f+bodyBob,bx-20f,316f,bx-5f,325f,bx+5f,300f+((i%2)*8),bx+9f,341f+bodyBob),rgb(47+i*3,39+i*2,63+i*3))
         }
+        // Rear haunch, ribbed torso and plated shoulder.
+        circle(canvas,-20f-lunge,365f+bodyBob,25f,rgb(49,43,64))
+        polygon(canvas,floatArrayOf(-39f-lunge,353f+bodyBob,-24f,331f+bodyBob,10f,324f+bodyBob,34f,339f+bodyBob,39f,367f+bodyBob,20f,389f,-18f,389f),if(enemy.hitFlash>0f) rgb(180,158,194) else rgb(67,58,82))
+        polygon(canvas,floatArrayOf(-5f,342f+bodyBob,16f,330f+bodyBob,39f,346f+bodyBob,32f,376f,8f,386f,-8f,368f),rgb(92,79,112))
+        for(i in 0..3) line(canvas,-19f+i*13f,343f+bodyBob,-12f+i*13f,378f,rgb(35,30,48),3f)
+        // Long neck and snarling skull.
+        polygon(canvas,floatArrayOf(18f,351f+bodyBob,31f,328f+bodyBob,48f,319f+bodyBob,59f,331f+bodyBob,52f,356f+bodyBob,35f,371f+bodyBob),rgb(75,66,94))
+        polygon(canvas,floatArrayOf(42f,332f+bodyBob,56f,315f+bodyBob,75f,319f+bodyBob,88f,337f+bodyBob,78f,354f+bodyBob,54f,359f+bodyBob),rgb(112,101,132))
+        polygon(canvas,floatArrayOf(59f,339f+bodyBob,82f,337f+bodyBob,94f,347f+bodyBob,82f,359f+bodyBob,61f,354f+bodyBob),rgb(24,21,37))
+        rect(canvas,69f,337f+bodyBob,11f,5f,eye)
+        polygon(canvas,floatArrayOf(78f,351f+bodyBob,99f,350f+bodyBob,88f,363f+bodyBob,73f,359f+bodyBob),rgb(31,25,43))
+        for(i in 0..3) polygon(canvas,floatArrayOf(76f+i*5f,354f+bodyBob,80f+i*5f,354f+bodyBob,79f+i*5f,362f+bodyBob),rgb(220,208,210))
+        // Four articulated limbs: alternating fore/hind steps.
+        val frontStep = stride
+        line(canvas,24f,371f+bodyBob,35f+frontStep,393f,rgb(82,72,101),11f)
+        line(canvas,35f+frontStep,393f,49f+frontStep,405f,rgb(55,47,72),8f)
+        line(canvas,49f+frontStep,405f,59f+frontStep,406f,rgb(177,157,190),3f)
+        line(canvas,-22f,374f+bodyBob,-34f-stride,395f,rgb(77,66,96),10f)
+        line(canvas,-34f-stride,395f,-43f-stride,406f,rgb(53,45,68),8f)
+        line(canvas,-43f-stride,406f,-54f-stride,407f,rgb(177,157,190),3f)
+        line(canvas,-29f,365f+bodyBob,-42f+stride,390f,rgb(71,61,88),9f)
+        line(canvas,-42f+stride,390f,-48f+stride,405f,rgb(49,42,64),7f)
+        // Whipping spined tail.
+        line(canvas,-35f,354f+bodyBob,-57f,342f+stride,rgb(75,61,94),6f)
+        line(canvas,-57f,342f+stride,-76f,328f+stride,rgb(94,76,116),3f)
+        canvas.restore()
+        if (enemy.hp < 3) for(i in 0 until enemy.hp) rect(canvas,x-12f+i*11f,294f,7f,4f,rgb(229,105,130))
     }
 
     private fun drawPlayer(canvas: Canvas) {
@@ -426,17 +435,24 @@ class ShadowveilView(context: Context) : View(context) {
             // Hood rim and crest.
             line(canvas, x - 13f, y - 49f, x + 13f, y - 49f, rgb(139, 111, 121), 2f)
             rect(canvas, x - 2f, y - 64f, 4f, 6f, rgb(129, 74, 94))
-            // Sword and slash arc.
+            // The sword stays visible in the knight's hand; an attack drives it through a full arc.
+            val swing = if (attackTimer > 0f) (1f - attackTimer / 0.42f).coerceIn(0f,1f) else 0f
+            val handX = x + facing * 11f
+            val handY = y - 30f
+            val angle = if (attackTimer > 0f) (-72f + swing * 145f) else -48f
+            val radians = Math.toRadians(angle.toDouble())
+            val bladeLength = 43f
+            val tipX = handX + facing * (kotlin.math.cos(radians).toFloat() * bladeLength)
+            val tipY = handY + kotlin.math.sin(radians).toFloat() * bladeLength
+            line(canvas,handX,handY,handX+facing*7f,handY+5f,rgb(119,77,60),5f)
+            line(canvas,handX+facing*3f,handY,handX+facing*3f,handY+9f,rgb(190,157,116),2f)
+            line(canvas,handX+facing*5f,handY,tipX,tipY,rgb(194,207,218),5f)
+            line(canvas,handX+facing*5f,handY-1f,tipX,tipY,rgb(239,245,248),2f)
+            line(canvas,tipX,tipY,tipX-facing*5f,tipY+4f,rgb(111,125,142),2f)
             if (attackTimer > 0f) {
-                val progress = 1f - attackTimer / 0.24f
-                val sx = x + facing * 15f
-                line(canvas, sx, y - 29f, x + facing * (34f + progress * 22f), y - 55f, rgb(206, 215, 220), 4f)
-                line(canvas, sx, y - 29f, sx - facing * 5f, y - 24f, rgb(151, 111, 91), 3f)
-                c(Color.argb(120, 205, 194, 221)); paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f
-                canvas.drawArc(RectF(x - 35f, y - 83f, x + 35f, y - 12f), if (facing > 0) 205f else -25f, 105f, false, paint)
-                paint.style = Paint.Style.FILL
-            } else {
-                line(canvas, x + facing * 12f, y - 28f, x + facing * 23f, y - 39f, rgb(163, 174, 183), 3f)
+                c(Color.argb(150,205,220,238)); paint.style=Paint.Style.STROKE; paint.strokeWidth=3f
+                canvas.drawArc(RectF(x-58f,y-94f,x+58f,y+12f),if(facing>0) 205f else -25f,if(swing<0.5f) 85f else 115f,false,paint)
+                paint.style=Paint.Style.FILL
             }
         }
         canvas.restore()
@@ -485,7 +501,7 @@ class ShadowveilView(context: Context) : View(context) {
         menuButton(canvas, 487f, 390f, 108f, 40f, "SETTINGS")
         menuButton(canvas, 365f, 438f, 230f, 36f, "CREDITS")
         label(canvas, "FOUR REGIONS. ONE WORLD LEFT TO SAVE.", 480f, 478f, 12f, rgb(120, 111, 133), Paint.Align.CENTER, false)
-        label(canvas, "v0.2  -  ANDROID", 480f, 510f, 10f, rgb(82, 81, 101), Paint.Align.CENTER, false)
+        label(canvas, "v0.4  -  ANDROID", 480f, 510f, 10f, rgb(82, 81, 101), Paint.Align.CENTER, false)
     }
 
 
@@ -625,8 +641,8 @@ class ShadowveilView(context: Context) : View(context) {
             checkpointX = 1710f
         }
 
-        if (attackTimer > 0.10f && attackTimer < 0.22f) {
-            enemies.filter { it.alive && !hitThisSwing.contains(it.home) && abs(it.x - (playerX + facing * 38f)) < 65f && abs(it.x - playerX) < 92f }
+        if (attackTimer > 0.16f && attackTimer < 0.34f) {
+            enemies.filter { it.alive && !hitThisSwing.contains(it.home) && abs(it.x - (playerX + facing * 55f)) < 82f && abs(it.x - playerX) < 112f }
                 .forEach { enemy ->
                     hitThisSwing.add(enemy.home)
                     enemy.hp -= 1
@@ -642,12 +658,16 @@ class ShadowveilView(context: Context) : View(context) {
             val distance = abs(enemy.x - playerX)
             if (distance < 310f) {
                 enemy.direction = if (playerX < enemy.x) -1 else 1
-                enemy.x += enemy.direction * 38f * dt
+                if (distance < 145f && enemy.attackFlash <= 0f) enemy.attackFlash = 0.72f
+                if (enemy.attackFlash > 0f) {
+                    enemy.attackFlash = max(0f, enemy.attackFlash - dt)
+                    if (enemy.attackFlash < 0.28f) enemy.x += enemy.direction * 92f * dt
+                } else enemy.x += enemy.direction * 48f * dt
             } else {
                 enemy.x += enemy.direction * 22f * dt
                 if (enemy.x < enemy.home - 105f || enemy.x > enemy.home + 105f) enemy.direction *= -1
             }
-            if (distance < 38f && abs(playerY - FLOOR) < 65f && hurtTimer <= 0f) damagePlayer(1)
+            if (distance < 66f && abs(playerY - FLOOR) < 75f && hurtTimer <= 0f && enemy.attackFlash < 0.20f) damagePlayer(1)
         }
         pickups.filter { !it.taken && abs(playerX - it.x) < 24f && abs(playerY - FLOOR) < 100f }.forEach {
             it.taken = true
@@ -746,7 +766,7 @@ class ShadowveilView(context: Context) : View(context) {
                 val x = gameX(index)
                 val y = gameY(index)
                 when (state) {
-                    MENU, HOW_TO, SETTINGS, CREDITS, PAUSED, DEAD, WON -> handleMenuTap(x, y)
+                    MENU, HOW_TO, SETTINGS, CREDITS, PAUSED, DEAD, WON, LEVEL_SELECT -> { }
                     PLAYING -> {
                         if (x > 875f && y < 90f) {
                             state = PAUSED
@@ -760,8 +780,8 @@ class ShadowveilView(context: Context) : View(context) {
                                 refreshMovement()
                                 if (role == JUMP) jumpQueued = true
                                 if (role == ATTACK && attackCooldown <= 0f) {
-                                    attackTimer = 0.24f
-                                    attackCooldown = 0.34f
+                                    attackTimer = 0.42f
+                                    attackCooldown = 0.48f
                                     hitThisSwing.clear()
                                 }
                             }
@@ -771,6 +791,7 @@ class ShadowveilView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
                 val index = event.actionIndex
+                if (state != PLAYING) handleMenuTap(gameX(index), gameY(index))
                 pointers.remove(event.getPointerId(index))
                 refreshMovement()
             }
