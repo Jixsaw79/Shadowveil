@@ -355,6 +355,10 @@ class ShadowveilView(context: Context) : View(context) {
         line(canvas, 5977f, 407f, 5920f, 302f, rgb(139, 96, 182), 2f)
         // Enemy patrols.
         enemies.filter { it.alive }.forEach { if (it.boss) drawWraith(canvas, it) else drawHumanEnemy(canvas, it) }
+        projectiles.forEach { shot ->
+            circle(canvas,shot.x,shot.y,11f,Color.argb(65,245,70,110))
+            circle(canvas,shot.x,shot.y,5f,rgb(244,92,125))
+        }
         canvas.restore()
     }
 
@@ -677,6 +681,10 @@ class ShadowveilView(context: Context) : View(context) {
                 enemy.cooldown = 1.65f
             }
             if (enemy.kind == 2 && distance < 280f && enemy.cooldown <= 0f) { enemy.attackFlash = 0.58f; enemy.cooldown = 1.35f }
+            if (enemy.boss && distance < 520f && distance > 180f && enemy.cooldown <= 0f) {
+                projectiles.add(Projectile(enemy.x,340f,if(playerX<enemy.x) -315f else 315f,-35f))
+                enemy.cooldown=1.25f
+            }
             if (distance < 310f) {
                 enemy.direction = if (playerX < enemy.x) -1 else 1
                 if (distance < 145f && enemy.attackFlash <= 0f) enemy.attackFlash = 0.72f
