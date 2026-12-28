@@ -325,6 +325,18 @@ class ShadowveilView(context: Context) : View(context) {
                 line(canvas, x + 7.5f + i * 15f, FLOOR - 21f, x + 7.5f + i * 15f, FLOOR - 4f, rgb(194, 140, 145), 1f)
             }
         }
+        // Rotating pendulum saws: visible teeth and a moving vertical arc.
+        for (i in 0..5) {
+            val sx=1180f+i*850f
+            val sy=260f+kotlin.math.sin(elapsed*2.6f+i)*17f
+            line(canvas,sx,205f,sx,sy-22f,rgb(83,72,83),3f)
+            circle(canvas,sx,sy,22f,rgb(59,48,62))
+            circle(canvas,sx,sy,13f,rgb(145,111,126))
+            for(a in 0..7) {
+                val angle=elapsed*4f+a*0.785f
+                line(canvas,sx+kotlin.math.cos(angle)*10f,sy+kotlin.math.sin(angle)*10f,sx+kotlin.math.cos(angle)*29f,sy+kotlin.math.sin(angle)*29f,rgb(211,186,193),4f)
+            }
+        }
         // Checkpoint obelisk.
         rect(canvas, 1710f, 332f, 9f, 98f, rgb(74, 48, 70))
         polygon(canvas, floatArrayOf(1704f, 337f, 1714f, 316f, 1725f, 337f), rgb(111, 69, 92))
@@ -647,6 +659,11 @@ class ShadowveilView(context: Context) : View(context) {
                 velocityY = 0f
                 grounded = true
             }
+        }
+        for(i in 0..5) {
+            val sx=1180f+i*850f
+            val sy=260f+kotlin.math.sin(elapsed*2.6f+i)*17f
+            if(abs(playerX-sx)<34f && abs((playerY-48f)-sy)<38f && hurtTimer<=0f) damagePlayer(1)
         }
         // Spike collisions punish careless landings.
         val onSpikes = spikes.any { playerX + 13f > it && playerX - 13f < it + 75f && playerY >= FLOOR - 2f }
