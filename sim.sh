@@ -1,0 +1,1 @@
+rm -rf sim/out; mkdir sim/out; javac -nowarn -encoding utf8 -d sim/out $(find sim/src -name '*.java') src/g/Main.java sim/Test.java 2>&1 | head; timeout 250 java -Djava.awt.headless=true -cp sim/out g.Test 2>&1 | head -30

@@ -1,32 +1,28 @@
-# SHADOWVEIL
+# Shadowveil
 
-A dark-fantasy, pixel-inspired action platformer for Android. Built natively with Kotlin and Android Canvas — **no Godot, Unity, or other game engine**.
+Shadowveil is an Android action-platformer project. This repository contains the Android source, game assets, manifest, and build/simulation scripts.
 
-## Download
+## Project structure
 
-After the Android workflow finishes, open the [Actions page](https://github.com/Jixsaw79/Shadowveil/actions), select the latest successful **Build Shadowveil APK** run, and download the `shadowveil-debug-apk` artifact. Extract the ZIP and install `app-debug.apk` on your Android device. Android may ask you to allow installs from the app you used to download it.
-
-## Controls
-
-- ◀ / ▶: move
-- JUMP: leap
-- HIT: attack nearby enemies
-- Ⅱ: pause
+- `src/` — Java source code.
+- `app/assets/` — game backgrounds, sprites, traps, and other visual assets.
+- `res/` — Android resources.
+- `AndroidManifest.xml` — Android application manifest.
+- `build.sh` — project build script.
+- `mk.py` — build/helper script.
+- `sim/` and `sim.sh` — simulation/test files and runner.
 
 ## Build
 
-Requires JDK 17, Android SDK Platform 35, and Gradle 8.7.
+This source archive includes a project-specific `build.sh` script. Review its requirements and run it from the repository root in an environment with the required Android build tools installed:
 
 ```bash
-gradle --no-daemon assembleDebug
+chmod +x build.sh sim.sh
+./build.sh
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+The exact output and toolchain requirements are defined by the script.
 
-## Tech
+## Security note
 
-- Kotlin + native Android Canvas
-- Landscape touch controls
-- Procedural pixel-inspired scenery
-- Enemies, melee combat, health, coins, hazards and a portal objective
-- GitHub Actions builds and publishes the APK as a downloadable artifact
+Signing keystores and private signing credentials should not be committed to source control. The source archive's `key.jks` was intentionally excluded from this repository-ready copy. Keep signing credentials backed up securely and outside Git.
