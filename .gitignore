@@ -1,0 +1,10 @@
+# Signing credentials — never commit these
+key.jks
+*.jks
+*.keystore
+
+# Local build output
+obj/
+out/
+build/
+*.class
