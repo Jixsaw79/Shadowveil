@@ -13,6 +13,7 @@ w('android.view.MotionEvent','class MotionEvent{public static final int ACTION_D
 g='android.graphics.'
 w(g+'Bitmap','class Bitmap{int w,h;public int getWidth(){return w;}public int getHeight(){return h;}public Bitmap(int a,int b){w=a;h=b;}}')
 w(g+'BitmapFactory','class BitmapFactory{public static Bitmap decodeStream(java.io.InputStream s){try{java.awt.image.BufferedImage i=javax.imageio.ImageIO.read(s);return new Bitmap(i.getWidth(),i.getHeight());}catch(Exception e){throw new RuntimeException(e);}}}')
+w(g+'Rect','class Rect{public int left,top,right,bottom;public Rect(int a,int b,int c,int d){left=a;top=b;right=c;bottom=d;}}')
 w(g+'RectF','class RectF{public float left,top,right,bottom;public RectF(float a,float b,float c,float d){left=a;top=b;right=c;bottom=d;}public boolean contains(float x,float y){return x>=left&&x<right&&y>=top&&y<bottom;}public float width(){return right-left;}public float centerX(){return (left+right)/2;}public static boolean intersects(RectF a,RectF b){return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;}}')
 w(g+'ColorFilter','class ColorFilter{}');w(g+'LightingColorFilter','class LightingColorFilter extends ColorFilter{public LightingColorFilter(int a,int b){}}')
 w(g+'Shader','class Shader{public enum TileMode{CLAMP}}');w(g+'RadialGradient','class RadialGradient extends Shader{public RadialGradient(float a,float b,float r,int c,int d,Shader.TileMode t){if(r<=0)throw new IllegalArgumentException("radius");}}')
